@@ -42,3 +42,5 @@ tmp/
 
 # local toolchain copies
 .tooling/
+.cache/
+**/.cache/
