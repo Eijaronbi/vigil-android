@@ -1,0 +1,68 @@
+name: vigil
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-vigil}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-vigil}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-vigil} -d ${POSTGRES_DB:-vigil}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [vigil]
+
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "allkeys-lru"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    networks: [vigil]
+
+  api:
+    build:
+      context: ..
+      dockerfile: export/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    environment:
+      ENV: ${ENV:-production}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-vigil}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-vigil}
+      REDIS_URL: redis://redis:6379/0
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET}
+      SECRETS_KEK: ${SECRETS_KEK:?set SECRETS_KEK}
+      AUTH_PASSWORD: ${AUTH_PASSWORD:-}
+      CORS_ORIGINS: ${CORS_ORIGINS:-https://app.vigilapp.io}
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-api.vigilapp.io}
+      FORCE_HTTPS: ${FORCE_HTTPS:-true}
+      RATE_LIMIT_DEFAULT: ${RATE_LIMIT_DEFAULT:-120}
+      RATE_LIMIT_INGEST: ${RATE_LIMIT_INGEST:-600}
+      RATE_LIMIT_LLM: ${RATE_LIMIT_LLM:-60}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-10}
+      APP_BASE_URL: ${APP_BASE_URL:-https://app.vigilapp.io}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      WHATSAPP_WEBHOOK_VERIFY_TOKEN: ${WHATSAPP_WEBHOOK_VERIFY_TOKEN:-}
+    ports:
+      - "${API_PORT:-8000}:8000"
+    networks: [vigil]
+
+volumes:
+  pgdata:
+  redisdata:
+
+networks:
+  vigil:
+    driver: bridge

@@ -1,0 +1,451 @@
+PROJECT: VIGIL ANDROID
+
+FEATURE EXPANSION: AI PROVIDERS, N8N, GITHUB, TELEGRAM AND EXTENSIBLE CONNECTORS
+
+You are working on an existing, actively developed project called Vigil, a voice-first AI assistant for Android.
+
+Your task is to extend the existing application with additional developer-focused integrations and a reusable connector infrastructure.
+
+This is not a new application. Do not rebuild the project, replace its architecture unnecessarily, or remove working features.
+
+The existing Android application already supports substantial device interaction through voice, including opening and interacting with apps, playing music, making calls, and other device operations.
+
+It also has existing connectors, including Slack, Gmail, RSS feeds, Facebook, WhatsApp, and other services.
+
+Telegram interaction is also part of the existing product direction.
+
+Preserve these capabilities. Focus on adding the requested integrations and making the existing connector architecture easier to extend.
+
+1. INSPECT THE EXISTING IMPLEMENTATION FIRST
+
+Before writing code:
+
+1. Inspect the complete repository structure.
+2. Read the existing README, architecture documents, product requirements, Markdown plans, and implementation notes.
+3. Identify the existing AI orchestration and model-provider architecture.
+4. Inspect the voice input, speech recognition, response generation, text-to-speech, and conversation pipelines.
+5. Inspect the existing connector implementations and determine which are functional, partially implemented, or only represented in the UI.
+6. Inspect how tools are registered, authenticated, authorized, executed, and returned to the assistant.
+7. Inspect the existing Telegram integration and determine its actual capabilities.
+8. Identify the authentication, secure storage, backend, and database architecture.
+9. Inspect the existing tests, build configuration, CI workflows, and pull-request conventions.
+10. Run the relevant baseline tests and document pre-existing failures.
+
+Produce a concise implementation plan based on the actual codebase.
+
+Then implement the changes. Do not stop after producing the plan.
+
+Do not invent filenames, modules, services, APIs, or existing capabilities. Follow the conventions discovered in the repository.
+
+2. PRIMARY INTEGRATIONS TO IMPLEMENT
+
+The immediate priorities are:
+
+1. OpenAI.
+2. n8n.
+3. GitHub.
+4. A reusable integration framework for additional developer tools and API-accessible services.
+5. The existing Telegram interaction option, extended where necessary to support the new integrations.
+
+These should integrate with Vigil's existing voice and text experiences.
+
+The user should be able to ask Vigil to perform an authorized action naturally through voice or text, without having to navigate to the service manually for every operation.
+
+Do not build five unrelated systems. Reuse the application's existing connector and tool-execution infrastructure.
+
+3. OPENAI CONNECTOR
+
+Implement a functional OpenAI integration using currently supported official APIs.
+
+First inspect how the existing application separates AI providers from external service connectors.
+
+If a provider abstraction already exists, extend it instead of creating a competing abstraction.
+
+The OpenAI integration should support appropriate capabilities available through the configured API and selected model, including:
+
+- Text generation.
+- Streaming responses.
+- Conversation context.
+- Tool and function calling.
+- Structured outputs where supported.
+- Image and other multimodal inputs where supported.
+- Model configuration and selection.
+- Appropriate error and usage reporting.
+- Voice-related capabilities where supported and compatible with the existing architecture.
+
+Do not assume every model supports every capability.
+
+Distinguish between using OpenAI as an AI provider and using OpenAI as a service/tool integration.
+
+Vigil should remain capable of routing actions to its own registered tools regardless of which supported model is selected.
+
+Do not replace Vigil's existing assistant with a separate OpenAI chatbot.
+
+OpenAI authentication
+
+Implement an appropriate credential-configuration flow.
+
+Never hardcode API keys or expose private credentials in client-visible source code, logs, analytics, or prompts.
+
+If direct API-key storage on Android is inappropriate for the existing security architecture, use an appropriate authenticated backend or another supported secure design.
+
+Explain any necessary backend requirements rather than silently introducing an unnecessary service.
+
+Do not assume a ChatGPT subscription automatically provides OpenAI API access.
+
+Use current official OpenAI API documentation and avoid deprecated endpoints or hardcoded assumptions about model availability.
+
+4. N8N CONNECTOR
+
+Implement a first-class n8n connector using n8n's supported public REST API and other supported mechanisms where appropriate.
+
+Official documentation: https://docs.n8n.io/api/
+
+The user should be able to configure an n8n instance, authenticate, test the connection, and use supported workflow operations through Vigil's existing voice/text interface.
+
+Required functionality
+
+Implement the supported operations necessary to:
+
+- List workflows.
+- Retrieve workflow details.
+- Check workflow activation status.
+- Activate and deactivate workflows.
+- Retrieve execution history.
+- Inspect failed executions.
+- Retrieve execution error details.
+- Inspect workflow configuration.
+- Trigger workflows through supported API or webhook mechanisms.
+- Update workflows where supported.
+- Verify whether a requested change succeeded.
+- Report permission, authentication, and execution failures.
+
+Do not invent endpoints or assume that every operation is available on every n8n version or deployment.
+
+Respect the capabilities and limitations of the connected instance.
+
+Voice examples
+
+The following should become possible when the relevant integration and permissions are configured:
+
+"Vigil, show me my n8n workflows."
+
+"Which workflows failed today?"
+
+"Explain the error in my last execution."
+
+"Inspect the workflow and suggest a fix."
+
+"Activate the workflow named Customer Notifications."
+
+"Run this workflow and tell me whether it succeeded."
+
+"Propose a repair, apply it after I approve, and test it."
+
+For ambiguous workflow names, ask the user to select the correct workflow.
+
+For repairs, retrieve the actual error and relevant workflow information before proposing changes.
+
+Do not claim a repair worked merely because an update request returned successfully. Verify the resulting configuration and, where appropriate, a subsequent execution.
+
+Require confirmation for consequential modifications and production-impacting operations.
+
+Credential and network security
+
+Store n8n credentials securely.
+
+Never expose API keys to the model or include them in logs.
+
+Validate configured instance URLs and avoid introducing arbitrary URL fetching or server-side request vulnerabilities.
+
+Respect n8n's supported authentication methods, permissions, rate limits, and deployment-specific limitations.
+
+5. GITHUB CONNECTOR
+
+Implement GitHub as a first-class connector.
+
+Use GitHub's supported APIs and authentication methods.
+
+Official documentation: https://docs.github.com/en/rest
+
+Support useful repository and developer workflows, including the following where authorized:
+
+- Connect and disconnect a GitHub account.
+- Discover accessible repositories.
+- Inspect repository metadata.
+- List issues.
+- Retrieve issue details.
+- List pull requests.
+- Inspect pull-request status and reviews.
+- Inspect GitHub Actions workflow runs.
+- Retrieve job and failure information.
+- Summarize CI failures.
+- Create issues.
+- Add comments where authorized.
+- Inspect commits and repository activity.
+- Create or update supported resources when explicitly authorized.
+
+Do not give Vigil unrestricted repository access by default.
+
+Use suitable authorization scopes and secure token storage.
+
+Prefer read operations initially. Require approval before creating, modifying, merging, or publishing consequential changes.
+
+Voice examples
+
+"Find the latest failed GitHub Actions run."
+
+"Explain why the deployment failed."
+
+"Show me the open issues in my repository."
+
+"Summarize the latest pull request."
+
+"Create an issue describing this bug."
+
+"Tell me whether the latest build passed."
+
+Vigil should return verifiable information from GitHub rather than fabricate repository or CI status.
+
+6. REUSABLE CONNECTOR INFRASTRUCTURE
+
+The longer-term objective is to let Vigil connect to many services without requiring a rewrite of the core assistant for every new integration.
+
+Inspect and reuse the existing connector framework.
+
+Where necessary, establish a shared connector contract containing:
+
+- Connector identity and metadata.
+- Connection lifecycle.
+- Authentication requirements.
+- Supported operations.
+- Input and output schemas.
+- Permission requirements.
+- Tool registration.
+- Execution handlers.
+- Error normalization.
+- Connection health.
+- Capability discovery.
+- Optional webhook or event handling.
+- Secure credential references.
+
+The AI model should never receive unrestricted access to arbitrary API calls.
+
+A model can propose a tool invocation, but Vigil must validate the action, authorize it, execute it through the appropriate connector, and return the actual result.
+
+Keep connector-specific authentication and API implementation inside the connector.
+
+Avoid scattering provider-specific conditionals throughout the assistant.
+
+7. GENERIC API CONNECTOR
+
+Prepare a generic API integration capability for services that expose callable HTTP APIs.
+
+The objective is to make future integrations easier without pretending that every API can be connected automatically without configuration.
+
+Where appropriate, allow an authorized user or developer to configure:
+
+- Service name.
+- Base URL.
+- Authentication method.
+- Supported HTTP methods.
+- Approved endpoints.
+- Request and response schemas.
+- Required parameters.
+- Permission levels.
+- Rate limits and timeouts.
+- Credential references.
+- Whether an operation requires user approval.
+
+Use an explicit allowlist of permitted hosts and endpoints.
+
+Validate URLs, redirects, headers, parameters, and request bodies.
+
+Block access to private network targets, local services, cloud metadata endpoints, and other prohibited destinations unless a separately authorized, explicitly scoped integration requires them.
+
+Do not expose arbitrary unrestricted HTTP requests to the language model.
+
+Do not let an API schema or response override Vigil's system instructions, security rules, or authorization checks.
+
+Where appropriate, evaluate support for MCP as another standardized integration mechanism. Reuse existing MCP support if present; otherwise, add it only if it fits the existing architecture.
+
+Remote MCP or API integrations must follow explicit authentication, permission, and approval rules.
+
+8. OTHER DEVELOPER-FRIENDLY CONNECTORS
+
+Prepare the infrastructure and roadmap for additional integrations.
+
+Potential future connectors include:
+
+AI and agent systems:
+
+- Anthropic Claude APIs.
+- Google Gemini.
+- OpenRouter.
+- Groq.
+- OpenCode.
+- OpenClaw.
+
+Developer services:
+
+- GitLab.
+- Docker.
+- CI/CD platforms.
+- Linear.
+- Jira.
+- VS Code-related integrations.
+- Cloud hosting and monitoring services.
+
+Productivity:
+
+- Google Calendar.
+- Google Drive.
+- Google Docs.
+- Notion.
+- Trello.
+- Microsoft Teams.
+- Additional email services.
+
+Automation and infrastructure:
+
+- Additional n8n capabilities.
+- Home Assistant.
+- Database services.
+- Supported cloud APIs.
+- Monitoring and observability platforms.
+
+Do not implement all these services in this task.
+
+Implement the primary integrations, create a practical connector-development pattern, and document future candidates.
+
+Do not display a planned connector as connected or functional before it has been implemented and verified.
+
+9. TELEGRAM INTEGRATION AND EXISTING BOT WORKFLOWS
+
+Telegram is an important existing interaction option. Inspect its current implementation before changing it.
+
+The objective is to let users interact with Vigil through an appropriately configured Telegram bot and, where supported, integrate Vigil into existing authorized automation workflows.
+
+The user should be able to send text or voice messages through Telegram and have those requests processed by Vigil's existing assistant and controlled tool-routing system.
+
+Potential interactions include:
+
+- Ask Vigil to inspect an n8n workflow.
+- Request a diagnosis of a failed execution.
+- Receive a repair proposal.
+- Approve an authorized operation.
+- Receive the verified result.
+- Interact with a configured automation workflow that uses an authorized Telegram bot.
+
+Do not assume that every Telegram bot can communicate directly with every other bot. Respect Telegram's actual Bot API restrictions.
+
+Where direct bot-to-bot interaction is unsupported, use an authorized webhook, n8n workflow, or other supported integration path.
+
+Keep the direct n8n connector independent from Telegram. Telegram must not be a mandatory intermediary for n8n operations.
+
+Use the existing Telegram feature where possible rather than creating duplicate bot infrastructure.
+
+Protect bot tokens and verify that privileged operations are requested by an authorized user.
+
+10. CRYPTO INTEGRATIONS ARE A SEPARATE ONGOING WORKSTREAM
+
+The project already has crypto functionality in development, including the planned ability to connect to supported exchanges and perform authorized voice-driven onramp/offramp operations after an appropriate authentication flow.
+
+Do not rebuild or disrupt that work.
+
+Inspect the existing crypto implementation and avoid introducing conflicting authentication, connector, wallet, or transaction abstractions.
+
+If the connector architecture needs to accommodate future crypto integrations, ensure it can do so safely, but keep the current task focused on OpenAI, n8n, GitHub, Telegram, and extensible developer-service connectors.
+
+Any transaction-signing, account-access, and financial operations must retain their existing security and confirmation requirements.
+
+11. USER EXPERIENCE
+
+Integrate the new connectors into Vigil's existing settings and connector-management experience.
+
+Users should be able to:
+
+- Discover available connectors.
+- Connect a service.
+- Authenticate.
+- Test the connection.
+- See supported capabilities.
+- Disconnect a service.
+- Inspect errors.
+- Understand required permissions.
+- Identify which integrations are available, planned, or unsupported.
+
+Reuse existing design components and visual conventions.
+
+Do not redesign unrelated screens.
+
+Ensure the assistant can discover the tools actually available to the current user rather than presenting tools that are not configured.
+
+12. TESTING
+
+Add meaningful automated tests for:
+
+- Connector registration and discovery.
+- Authentication.
+- Credential redaction.
+- OpenAI request handling and streaming where implemented.
+- n8n workflow retrieval and execution inspection.
+- Supported n8n updates and activation changes.
+- GitHub repository, issue, pull-request, and workflow-run operations.
+- Telegram message processing and authorization.
+- Tool-call validation.
+- Permission enforcement.
+- Approval flows.
+- Invalid inputs.
+- Network errors and timeouts.
+- Rate limits.
+- Regression coverage for existing Slack, Gmail, RSS, Facebook, WhatsApp, Telegram, and device-control functionality.
+
+Use mocks for routine automated tests. Do not require live accounts, production workflows, or paid API calls in ordinary CI tests.
+
+Run the relevant tests, linting, type checks, and builds.
+
+Report actual results. Do not claim success for tests that were not executed.
+
+13. UPDATE DOCUMENTATION, MARKDOWN, TEST PLANS, AND PR MATERIALS
+
+Inspect the repository and update all genuinely affected project documents.
+
+This includes applicable:
+
+- README files.
+- Architecture documents.
+- Connector inventories.
+- Integration setup guides.
+- Security documentation.
+- Environment examples.
+- Testing documentation.
+- Markdown implementation plans.
+- Roadmaps.
+- Changelogs.
+- Existing PR descriptions and implementation notes.
+
+Update the documented architecture to reflect what actually exists after implementation.
+
+Clearly separate completed work, partially implemented work, planned integrations, and known limitations.
+
+Do not claim that documentation, tests, or a PR were updated unless the corresponding changes were actually made.
+
+14. ACCEPTANCE CRITERIA
+
+This task is complete when:
+
+
+
+1. Existing Android capabilities and connectors remain intact.
+2. OpenAI is integrated with the existing assistant through a supported API.
+3. n8n can perform verified, authorized operations through its supported API.
+4. GitHub can perform the implemented repository and developer operations.
+5. Telegram works through the existing architecture and can participate in authorized workflows.
+6. The connector infrastructure supports future integrations without requiring a rewrite.
+7. Security, authentication, permissions, and approval rules are enforced.
+8. Automated tests have been run and their results documented.
+9. Relevant documentation and project tracking have been updated.
+10. I forgot to list openclaw too. add that too and let it work like n8n too
+
+Begin with the repository audit, then implement and verify the actual changes. Do not stop at a plan, UI mockup, or documentation-only implementation.

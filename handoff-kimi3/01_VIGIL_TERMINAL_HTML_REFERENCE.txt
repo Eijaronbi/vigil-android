@@ -1,0 +1,1472 @@
+================================================================================
+VIGIL SOURCE EXPORT - 01_VIGIL_TERMINAL_HTML_REFERENCE.txt
+Generated 2026-08-07. No credentials included.
+================================================================================
+
+================================================================================
+FILE: es\vigil-terminal-app.html
+================================================================================
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VIGIL — Terminal App</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --c-bg: #0A0A0A;
+  --c-surface: #111111;
+  --c-surface-2: #1A1A1A;
+  --c-text: #E0E0E0;
+  --c-text-secondary: #707070;
+  --c-accent: #00FF41;
+  --c-accent-dim: rgba(0,255,65,0.15);
+  --c-amber: #FFB000;
+  --c-red: #FF4444;
+  --c-border: #222222;
+  --ff-mono: 'IBM Plex Mono', monospace;
+  --ff-sans: 'IBM Plex Sans', sans-serif;
+}
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  font-family: var(--ff-sans);
+  background: var(--c-bg);
+  color: var(--c-text);
+  line-height: 1.6;
+  min-height: 100vh;
+}
+body::after {
+  content: '';
+  position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+  pointer-events: none; z-index: 9999;
+  background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,255,65,0.015) 2px, rgba(0,255,65,0.015) 4px);
+}
+a { text-decoration: none; color: inherit; }
+button { font-family: inherit; }
+
+/* ── NAV ─────────────────────────────────────────── */
+nav {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+  border-bottom: 1px solid var(--c-border);
+  background: var(--c-bg);
+}
+nav .container { display: flex; align-items: center; justify-content: space-between; height: 52px; padding: 0 20px; max-width: 1200px; margin: 0 auto; }
+.logo { font-family: var(--ff-mono); font-weight: 600; font-size: 0.95rem; color: var(--c-accent); letter-spacing: 0.05em; cursor: pointer; }
+.logo::before { content: '> '; color: var(--c-text-secondary); }
+.nav-links { display: flex; gap: 18px; font-family: var(--ff-mono); font-size: 0.72rem; color: var(--c-text-secondary); text-transform: uppercase; letter-spacing: 0.08em; }
+.nav-links a { cursor: pointer; position: relative; transition: color 0.15s; }
+.nav-links a::before { content: '[ '; color: var(--c-text-secondary); }
+.nav-links a::after { content: ' ]'; color: var(--c-text-secondary); }
+.nav-links a:hover, .nav-links a.active { color: var(--c-accent); }
+.nav-user { font-family: var(--ff-mono); font-size: 0.72rem; color: var(--c-text-secondary); }
+.nav-user b { color: var(--c-accent); font-weight: 500; }
+
+/* ── VIEWS ───────────────────────────────────────── */
+main { padding: 76px 20px 60px; max-width: 1200px; margin: 0 auto; }
+.view { display: none; animation: fadein 0.25s ease; }
+.view.active { display: block; }
+@keyframes fadein { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+.view-header { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 22px; }
+.view-header h1 { font-family: var(--ff-mono); font-weight: 600; font-size: 1.35rem; color: var(--c-text); }
+.view-header h1::before { content: '$ '; color: var(--c-accent); }
+.view-header .kicker { font-family: var(--ff-mono); font-size: 0.72rem; color: var(--c-text-secondary); text-transform: uppercase; letter-spacing: 0.1em; }
+
+/* ── LOGIN ───────────────────────────────────────── */
+#view-login { max-width: 420px; margin: 40px auto 0; }
+.login-box {
+  background: var(--c-surface); border: 1px solid var(--c-border);
+  border-radius: 6px; padding: 32px 28px;
+}
+.login-title { font-family: var(--ff-mono); font-weight: 600; font-size: 1.1rem; color: var(--c-accent); letter-spacing: 0.05em; margin-bottom: 4px; }
+.login-sub { font-family: var(--ff-mono); font-size: 0.72rem; color: var(--c-text-secondary); margin-bottom: 24px; }
+.login-free {
+  font-family: var(--ff-mono); font-size: 1.05rem; font-weight: 600; letter-spacing: 0.22em;
+  color: var(--c-accent); text-align: center; border: 1px solid var(--c-accent);
+  border-radius: 4px; padding: 12px 0; cursor: pointer; transition: all 0.15s;
+  text-shadow: 0 0 8px rgba(0,255,65,0.35);
+}
+.login-free:hover { background: var(--c-accent); color: var(--c-bg); text-shadow: none; }
+.login-free-sub {
+  font-family: var(--ff-mono); font-size: 0.72rem; color: var(--c-text-secondary);
+  text-align: center; margin-top: 8px; margin-bottom: 4px;
+}
+.field { margin-bottom: 16px; }
+.field label { display: block; font-family: var(--ff-mono); font-size: 0.68rem; color: var(--c-text-secondary); text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 6px; }
+.field input {
+  width: 100%; background: var(--c-bg); color: var(--c-text);
+  border: 1px solid var(--c-border); border-radius: 4px;
+  padding: 10px 12px; font-family: var(--ff-mono); font-size: 0.85rem; outline: none; transition: border-color 0.15s;
+}
+.field input:focus { border-color: var(--c-accent); }
+.divider { display: flex; align-items: center; gap: 12px; color: var(--c-text-secondary); font-family: var(--ff-mono); font-size: 0.68rem; margin: 20px 0; }
+.divider::before, .divider::after { content: ''; flex: 1; height: 1px; background: var(--c-border); }
+.social-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.social-wallet { width: 100%; margin-top: 8px; }
+.social-btn {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  background: var(--c-bg); color: var(--c-text);
+  border: 1px solid var(--c-border); border-radius: 4px; padding: 10px 6px;
+  font-family: var(--ff-mono); font-size: 0.72rem; cursor: pointer; transition: all 0.15s;
+  white-space: nowrap;
+}
+.social-btn:hover { border-color: var(--c-accent); color: var(--c-accent); }
+.sb-icon { width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center; }
+.sb-icon svg { width: 16px; height: 16px; }
+.btn {
+  display: inline-block; font-family: var(--ff-mono); font-size: 0.78rem;
+  text-transform: uppercase; letter-spacing: 0.08em; cursor: pointer;
+  padding: 10px 18px; border-radius: 4px; transition: all 0.15s; border: 1px solid transparent;
+}
+.btn-primary { background: var(--c-accent); color: var(--c-bg); border-color: var(--c-accent); font-weight: 600; }
+.btn-primary:hover { background: transparent; color: var(--c-accent); }
+.btn-full { width: 100%; margin-top: 6px; }
+.btn-ghost { background: transparent; color: var(--c-accent); border-color: var(--c-accent); }
+.btn-ghost:hover { background: var(--c-accent); color: var(--c-bg); }
+.login-foot { margin-top: 18px; font-family: var(--ff-mono); font-size: 0.72rem; color: var(--c-text-secondary); text-align: center; }
+.login-foot a { color: var(--c-accent); cursor: pointer; }
+.login-hint { margin-top: 12px; font-family: var(--ff-mono); font-size: 0.68rem; color: var(--c-amber); text-align: center; }
+
+/* ── CONNECTORS ──────────────────────────────────── */
+.stats-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 24px; }
+.stat-card { background: var(--c-surface); border: 1px solid var(--c-border); border-radius: 6px; padding: 14px 16px; }
+.stat-card .s-label { font-family: var(--ff-mono); font-size: 0.65rem; color: var(--c-text-secondary); text-transform: uppercase; letter-spacing: 0.1em; }
+.stat-card .s-value { font-family: var(--ff-mono); font-size: 1.4rem; font-weight: 600; color: var(--c-text); margin-top: 4px; }
+.stat-card .s-value .ok { color: var(--c-accent); }
+.stat-card .s-value .bad { color: var(--c-red); }
+.stat-card .s-value .warn { color: var(--c-amber); }
+
+.conn-grid { display: flex; flex-direction: column; gap: 10px; max-width: 720px; }
+.conn-card {
+  background: var(--c-surface); border: 1px solid var(--c-border); border-radius: 6px;
+  padding: 14px 16px; display: flex; align-items: center; gap: 14px; transition: border-color 0.15s;
+}
+.conn-card:hover { border-color: rgba(0,255,65,0.4); }
+.conn-icon {
+  width: 40px; height: 40px; flex-shrink: 0; border-radius: 6px;
+  background: var(--c-surface-2); border: 1px solid var(--c-border);
+  display: flex; align-items: center; justify-content: center; color: var(--c-accent);
+}
+.conn-icon svg { width: 22px; height: 22px; }
+.conn-mid { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.conn-top { display: flex; align-items: center; gap: 10px; }
+.conn-name { font-family: var(--ff-mono); font-weight: 600; font-size: 0.88rem; color: var(--c-text); }
+.conn-desc { font-family: var(--ff-sans); font-size: 0.75rem; color: var(--c-text-secondary); line-height: 1.5; }
+.conn-bottom { display: flex; align-items: center; }
+.status-dot { display: inline-flex; align-items: center; gap: 6px; font-family: var(--ff-mono); font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.08em; }
+.status-dot::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--c-text-secondary); }
+.status-dot.online { color: var(--c-accent); }
+.status-dot.online::before { background: var(--c-accent); box-shadow: 0 0 8px rgba(0,255,65,0.6); }
+.status-dot.offline { color: var(--c-red); }
+.status-dot.offline::before { background: var(--c-red); }
+.btn-sm { padding: 6px 12px; font-size: 0.68rem; }
+.btn-connect { border-color: var(--c-accent); color: var(--c-accent); background: transparent; }
+.btn-connect:hover { background: var(--c-accent); color: var(--c-bg); }
+.btn-connected { border-color: var(--c-border); color: var(--c-text-secondary); background: transparent; cursor: default; }
+
+/* set alert / wizard */
+.alert-config, .conn-wizard { max-width: 720px; margin-top: 22px; border-color: rgba(255,176,0,0.35); }
+.alert-config .panel-title, .conn-wizard .panel-title { color: var(--c-amber); }
+.alert-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.alert-grid select, .alert-grid input, .cw-fields select, .cw-fields input {
+  width: 100%; background: var(--c-bg); color: var(--c-text);
+  border: 1px solid var(--c-border); border-radius: 4px;
+  padding: 9px 12px; font-family: var(--ff-mono); font-size: 0.82rem; outline: none;
+}
+.alert-grid select:focus, .alert-grid input:focus, .cw-fields select:focus, .cw-fields input:focus { border-color: var(--c-amber); }
+.alert-row { display: flex; align-items: center; gap: 14px; margin-top: 6px; flex-wrap: wrap; }
+.alert-status { font-family: var(--ff-mono); font-size: 0.72rem; }
+.alert-status.armed { color: var(--c-accent); }
+.alert-status.blink { color: var(--c-amber); animation: blink 0.8s infinite; }
+.alert-note { margin-top: 12px; font-family: var(--ff-mono); font-size: 0.68rem; color: var(--c-text-secondary); line-height: 1.6; }
+.cw-steps { margin-bottom: 14px; }
+.cw-step { font-family: var(--ff-sans); font-size: 0.78rem; color: var(--c-text); padding: 4px 0; }
+.cw-step .num { display: inline-block; width: 20px; color: var(--c-accent); font-family: var(--ff-mono); }
+.cw-modes { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; }
+.cw-mode {
+  background: var(--c-bg); border: 1px solid var(--c-border); border-radius: 4px;
+  padding: 10px 12px; font-family: var(--ff-mono); font-size: 0.78rem; color: var(--c-text);
+  cursor: pointer; text-align: left; transition: all 0.15s;
+}
+.cw-mode:hover { border-color: var(--c-accent); }
+.cw-mode.active { border-color: var(--c-accent); color: var(--c-accent); background: var(--c-accent-dim); }
+.cw-fields { margin: 12px 0; max-width: 420px; }
+
+/* alerts page */
+.alerts-toolbar { display: flex; align-items: center; gap: 16px; margin-bottom: 18px; }
+.sim-select {
+  background: var(--c-bg); color: var(--c-text); border: 1px solid var(--c-border);
+  border-radius: 4px; padding: 6px 8px; font-family: var(--ff-mono); font-size: 0.72rem;
+  max-width: 260px; cursor: pointer;
+}
+select {
+  background: var(--c-bg); color: var(--c-text); border: 1px solid var(--c-border);
+  border-radius: 4px; padding: 9px 10px; font-family: var(--ff-mono); font-size: 0.76rem; width: 100%;
+}
+select:focus, select:hover { border-color: var(--c-accent); outline: none; }
+select option { background: var(--c-bg); color: var(--c-text); }
+.wake-config { margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--c-border); }
+.wake-presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.wake-chip {
+  font-family: var(--ff-mono); font-size: 0.7rem; letter-spacing: 0.05em;
+  color: var(--c-text-secondary); border: 1px solid var(--c-border); border-radius: 20px;
+  padding: 5px 12px; cursor: pointer; transition: all 0.15s; background: var(--c-bg);
+}
+.wake-chip:hover { border-color: var(--c-accent); color: var(--c-accent); }
+.wake-chip.active { border-color: var(--c-accent); color: var(--c-bg); background: var(--c-accent); }
+.wake-row { display: flex; gap: 8px; margin-top: 10px; }
+.wake-row input { flex: 1; }
+.alert-new { max-width: 720px; margin-bottom: 22px; border-color: rgba(0,255,65,0.3); }
+.alert-new .panel-title { color: var(--c-accent); }
+.alerts-list { display: flex; flex-direction: column; gap: 10px; max-width: 860px; }
+.alert-advanced { max-width: 860px; }
+.aa-entities { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; max-width: 860px; }
+.aa-row {
+  display: flex; align-items: center; gap: 12px;
+  background: var(--c-bg); border: 1px solid var(--c-border); border-radius: 4px;
+  padding: 8px 12px; font-size: 0.76rem;
+}
+.aa-kind { width: 20px; text-align: center; }
+.aa-cell { color: var(--c-text-secondary); white-space: nowrap; }
+.aa-target { flex: 1; color: var(--c-accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.alert-card {
+  background: var(--c-surface); border: 1px solid var(--c-border); border-radius: 6px;
+  padding: 14px 16px; display: flex; align-items: center; gap: 14px; transition: border-color 0.15s;
+}
+.alert-card.armed { border-color: rgba(255,68,68,0.5); }
+.alert-card.firing { border-color: var(--c-red); animation: blink 1s step-end infinite; }
+.alert-card:hover { border-color: rgba(0,255,65,0.4); }
+.alert-card .conn-icon { width: 36px; height: 36px; }
+.alert-card .conn-icon svg { width: 18px; height: 18px; }
+.alert-mid { flex: 1; min-width: 0; }
+.alert-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.alert-name { font-family: var(--ff-mono); font-weight: 600; font-size: 0.85rem; color: var(--c-text); }
+.alert-tag { font-family: var(--ff-mono); font-size: 0.62rem; padding: 1px 7px; border-radius: 3px; background: var(--c-accent-dim); color: var(--c-accent); letter-spacing: 0.05em; }
+.alert-tag.kind { background: rgba(255,176,0,0.15); color: var(--c-amber); }
+.alert-sub { font-family: var(--ff-sans); font-size: 0.73rem; color: var(--c-text-secondary); margin-top: 2px; }
+.alert-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.alert-rep { font-family: var(--ff-mono); font-size: 0.62rem; color: var(--c-text-secondary); border: 1px solid var(--c-border); border-radius: 3px; padding: 2px 8px; }
+.btn-ghost-sm { padding: 5px 10px; font-size: 0.66rem; }
+.btn-del { color: var(--c-red); border-color: var(--c-red); background: transparent; }
+.btn-del:hover { background: var(--c-red); color: #000; }
+
+/* ── DASHBOARD / LIVE FEED ───────────────────────── */
+.dash-grid { display: grid; grid-template-columns: 1fr 340px; gap: 18px; }
+@media (max-width: 900px) { .dash-grid { grid-template-columns: 1fr; } }
+.terminal-block { background: var(--c-surface); border: 1px solid var(--c-border); border-radius: 6px; overflow: hidden; }
+.terminal-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 14px; border-bottom: 1px solid var(--c-border); background: var(--c-surface-2);
+  font-family: var(--ff-mono); font-size: 0.68rem; color: var(--c-text-secondary); text-transform: uppercase; letter-spacing: 0.1em;
+}
+.terminal-header .live { color: var(--c-accent); }
+.terminal-header .live::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--c-accent); box-shadow: 0 0 8px rgba(0,255,65,0.6); margin-right: 6px; animation: blink 1.4s infinite; }
+@keyframes blink { 0%,100% { opacity: 1; } 50% { opacity: 0.3; } }
+.terminal-body { padding: 12px 14px; max-height: 420px; overflow-y: auto; font-family: var(--ff-mono); font-size: 0.78rem; }
+.log-entry { padding: 8px 0; border-bottom: 1px dashed rgba(112,112,112,0.15); animation: fadein 0.3s ease; }
+.log-entry:last-child { border-bottom: none; }
+.log-line { display: flex; gap: 8px; flex-wrap: wrap; align-items: baseline; }
+.log-time { color: var(--c-text-secondary); flex-shrink: 0; }
+.log-src { color: var(--c-amber); }
+.log-text { color: var(--c-text); }
+.log-user { color: var(--c-text-secondary); }
+.badge { font-family: var(--ff-mono); font-size: 0.62rem; padding: 1px 7px; border-radius: 3px; letter-spacing: 0.05em; }
+.badge-high { background: var(--c-red); color: #000; font-weight: 600; }
+.badge-med { background: var(--c-amber); color: #000; font-weight: 600; }
+.badge-low { background: var(--c-accent-dim); color: var(--c-accent); }
+.msg-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.msg-row .m-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.msg-row .m-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* filter chips */
+.chips { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+.chip {
+  font-family: var(--ff-mono); font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.08em;
+  padding: 6px 14px; border-radius: 3px; border: 1px solid var(--c-border); background: var(--c-surface);
+  color: var(--c-text-secondary); cursor: pointer; transition: all 0.15s;
+}
+.chip:hover, .chip.active { border-color: var(--c-accent); color: var(--c-accent); }
+
+/* right column */
+.side-stack { display: flex; flex-direction: column; gap: 18px; }
+.panel { background: var(--c-surface); border: 1px solid var(--c-border); border-radius: 6px; padding: 16px; }
+.panel-title { font-family: var(--ff-mono); font-size: 0.68rem; color: var(--c-text-secondary); text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 12px; }
+.source-status { display: flex; align-items: center; justify-content: space-between; padding: 7px 0; font-family: var(--ff-mono); font-size: 0.75rem; }
+.source-status .name { color: var(--c-text); }
+.source-status .st { font-size: 0.68rem; }
+.prompt-line { display: flex; align-items: center; gap: 8px; font-family: var(--ff-mono); font-size: 0.85rem; }
+.prompt-line .ps1 { color: var(--c-accent); }
+.prompt-line .cmd { color: var(--c-text); flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.toggle-row { display: flex; align-items: center; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid rgba(112,112,112,0.15); }
+.toggle-row:last-child { border-bottom: none; }
+.toggle-row .t-label { font-family: var(--ff-sans); font-size: 0.82rem; color: var(--c-text); }
+.toggle-row .t-sub { font-family: var(--ff-mono); font-size: 0.66rem; color: var(--c-text-secondary); margin-top: 2px; }
+.switch { position: relative; width: 40px; height: 20px; flex-shrink: 0; cursor: pointer; }
+.switch input { opacity: 0; width: 0; height: 0; }
+.slider {
+  position: absolute; inset: 0; background: var(--c-surface-2); border: 1px solid var(--c-border);
+  border-radius: 20px; transition: 0.2s;
+}
+.slider::before {
+  content: ''; position: absolute; width: 14px; height: 14px; border-radius: 50%; left: 2px; top: 2px;
+  background: var(--c-text-secondary); transition: 0.2s;
+}
+.switch input:checked + .slider { background: var(--c-accent-dim); border-color: var(--c-accent); }
+.switch input:checked + .slider::before { background: var(--c-accent); box-shadow: 0 0 8px rgba(0,255,65,0.6); transform: translateX(20px); }
+
+/* ── VOICE ───────────────────────────────────────── */
+.voice-grid { display: grid; grid-template-columns: 1fr 340px; gap: 18px; }
+@media (max-width: 900px) { .voice-grid { grid-template-columns: 1fr; } }
+.voice-body { padding: 28px 18px 22px; text-align: center; }
+.mic-outer {
+  width: 92px; height: 92px; margin: 0 auto 16px; border-radius: 50%;
+  border: 2px solid var(--c-accent); display: flex; align-items: center; justify-content: center;
+  cursor: pointer; transition: all 0.2s; box-shadow: 0 0 18px rgba(0,255,65,0.15);
+}
+.mic-outer.listening { border-color: var(--c-red); box-shadow: 0 0 26px rgba(255,68,68,0.35); animation: pulse 1.2s infinite; }
+@keyframes pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+.mic-inner { width: 60px; height: 60px; border-radius: 50%; background: var(--c-accent-dim); color: var(--c-accent); display: flex; align-items: center; justify-content: center; }
+.mic-inner svg { width: 28px; height: 28px; }
+.voice-title { font-family: var(--ff-mono); font-size: 0.9rem; color: var(--c-text); }
+.voice-title b { color: var(--c-accent); font-weight: 600; }
+.voice-hint { font-family: var(--ff-mono); font-size: 0.72rem; color: var(--c-text-secondary); margin-top: 4px; }
+.wave { display: flex; align-items: center; justify-content: center; gap: 3px; height: 34px; margin: 14px 0; }
+.wave i { width: 3px; height: 8px; background: var(--c-text-secondary); border-radius: 2px; transition: all 0.15s; }
+.wave.active i { background: var(--c-accent); animation: eq 0.8s ease-in-out infinite; }
+.wave.active i:nth-child(odd) { animation-delay: 0.2s; }
+.wave.active i:nth-child(3n) { animation-delay: 0.4s; }
+@keyframes eq { 0%,100% { height: 6px; } 50% { height: 28px; } }
+.transcript { font-family: var(--ff-mono); font-size: 0.82rem; color: var(--c-text); background: var(--c-bg); border: 1px solid var(--c-border); border-radius: 4px; padding: 10px 12px; text-align: left; margin-bottom: 8px; }
+.voice-reply { font-family: var(--ff-mono); font-size: 0.78rem; color: var(--c-accent); background: var(--c-accent-dim); border-radius: 4px; padding: 10px 12px; text-align: left; }
+
+.footer-line { margin-top: 40px; text-align: center; font-family: var(--ff-mono); font-size: 0.68rem; color: var(--c-text-secondary); }
+
+@media (max-width: 640px) {
+  nav .container { height: 48px; padding: 0 14px; }
+  .nav-links { gap: 10px; }
+  .nav-user { display: none; }
+  main { padding: 68px 14px 50px; }
+}
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="container">
+    <span class="logo" onclick="go('dashboard')">VIGIL</span>
+    <div class="nav-links">
+      <a class="active" data-link="dashboard" onclick="go('dashboard')">Dashboard</a>
+      <a data-link="connectors" onclick="go('connectors')">Connectors</a>
+      <a data-link="alerts" onclick="go('alerts')">Alerts</a>
+      <a data-link="messages" onclick="go('messages')">Messages</a>
+      <a data-link="voice" onclick="go('voice')">Voice</a>
+      <a data-link="settings" onclick="go('settings')">Settings</a>
+    </div>
+    <span class="nav-user" id="nav-user"></span>
+  </div>
+</nav>
+
+<main>
+
+  <!-- ───── LOGIN ───── -->
+  <section class="view active" id="view-login">
+    <div class="login-box">
+      <div class="login-title">> VIGIL</div>
+      <div class="login-sub">never miss what matters — terminal edition</div>
+      <div class="login-free" onclick="loginSocial('demo')">FREE ACCESS</div>
+      <div class="login-free-sub">enjoy it while it lasts 😉</div>
+      <div class="divider">or continue with</div>
+      <div class="social-row">
+        <button class="social-btn" onclick="loginSocial('google')"><span class="sb-icon"><svg viewBox="0 0 48 48" fill="currentColor"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3c-1.6 4.7-6.1 8-11.3 8-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 18.9 12 24 12c3.1 0 5.9 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z"/></svg></span> Google</button>
+        <button class="social-btn" onclick="loginSocial('github')"><span class="sb-icon"><svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg></span> GitHub</button>
+        <button class="social-btn" onclick="loginSocial('email')"><span class="sb-icon"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4-8 5-8-5V6l8 5 8-5v2z"/></svg></span> Email me a link</button>
+      </div>
+      <button class="social-btn social-wallet" onclick="loginSocial('wallet')"><span class="sb-icon"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M21 18v1c0 1.1-.9 2-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14c1.1 0 2 .9 2 2v1h-9a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h9zm-9-2h10V8H12v8zm4-2.5a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z"/></svg></span> Wallet</button>
+      <div class="login-hint">free access — pick any provider above, no account needed</div>
+    </div>
+  </section>
+
+  <!-- ───── DASHBOARD ───── -->
+  <section class="view" id="view-dashboard">
+    <div class="view-header">
+      <h1>overview</h1>
+      <span class="kicker" id="dash-clock"></span>
+    </div>
+    <div class="stats-row">
+      <div class="stat-card"><div class="s-label">status</div><div class="s-value ok" id="stat-status">ONLINE</div></div>
+      <div class="stat-card"><div class="s-label">messages / hr</div><div class="s-value" id="stat-msgs">0</div></div>
+      <div class="stat-card"><div class="s-label">high importance</div><div class="s-value warn" id="stat-high">0</div></div>
+      <div class="stat-card"><div class="s-label">sources live</div><div class="s-value" id="stat-live">0/9</div></div>
+    </div>
+    <div class="dash-grid">
+      <div class="terminal-block">
+        <div class="terminal-header"><span>live feed</span><span class="live">streaming</span></div>
+        <div class="terminal-body" id="log-body"></div>
+      </div>
+      <div class="side-stack">
+        <div class="terminal-block">
+          <div class="terminal-header"><span>last command</span></div>
+          <div class="terminal-body">
+            <div class="prompt-line"><span class="ps1">$</span><span class="cmd" id="last-cmd">check sales group --today</span></div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-title">sources</div>
+          <div id="side-sources"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ───── CONNECTORS ───── -->
+  <section class="view" id="view-connectors">
+    <div class="view-header">
+      <h1>connectors</h1>
+      <span class="kicker">attach your channels</span>
+    </div>
+    <div class="conn-grid" id="conn-grid"></div>
+
+    <!-- Connector wizard -->
+    <div class="panel conn-wizard" id="conn-wizard" style="display:none;">
+      <div class="panel-title" id="cw-title">connect</div>
+      <div class="cw-steps" id="cw-steps"></div>
+      <div class="cw-modes" id="cw-modes"></div>
+      <div class="cw-fields" id="cw-fields"></div>
+      <div class="alert-row">
+        <button class="btn btn-primary btn-sm" onclick="saveConnector()">[ save ]</button>
+        <button class="btn btn-ghost btn-sm" onclick="closeWizard()">[ cancel ]</button>
+        <span class="alert-status" id="cw-status"></span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ───── ALERTS ───── -->
+  <section class="view" id="view-alerts">
+    <div class="view-header">
+      <h1>alerts</h1>
+      <span class="kicker">watch targets across platforms</span>
+    </div>
+    <div class="alerts-toolbar">
+      <button class="btn btn-ghost btn-sm" onclick="showNewAlert()">[ + new alert ]</button>
+      <button class="btn btn-ghost btn-sm" onclick="showAdvanced()">[ advanced setup ]</button>
+      <select id="sim-select" class="sim-select" title="choose which alert to simulate">
+        <option value="">any armed alert</option>
+      </select>
+      <button class="btn btn-ghost btn-sm" onclick="simulateUpdate()">[ simulate alert ]</button>
+      <select id="alerts-voice" class="sim-select" title="voice for spoken alerts" onchange="testAlertVoice()">
+        <option>Vigil (Neutral)</option>
+        <option>Vigil (Female)</option>
+        <option>Vigil (Deep)</option>
+        <optgroup label="North America (en-US)">
+          <option>US · Avery (male)</option>
+          <option>US · Casey (female)</option>
+          <option>US · Drew (male)</option>
+          <option>US · Jordy (female)</option>
+          <option>US · Kai (female)</option>
+          <option>US · Zuri (female)</option>
+        </optgroup>
+        <optgroup label="United Kingdom (en-GB)">
+          <option>UK · Charlotte (female)</option>
+          <option>UK · James (male)</option>
+          <option>UK · Olivia (female)</option>
+          <option>UK · William (male)</option>
+        </optgroup>
+        <optgroup label="Europe (de/fr/es/it/nl)">
+          <option>DE · Hannah (female)</option>
+          <option>DE · Sebastian (male)</option>
+          <option>FR · Charlotte (female)</option>
+          <option>FR · Léo (male)</option>
+          <option>ES · Sofia (female)</option>
+          <option>ES · Diego (male)</option>
+          <option>IT · Giulia (female)</option>
+          <option>IT · Marco (male)</option>
+          <option>NL · Femke (female)</option>
+          <option>NL · Daan (male)</option>
+        </optgroup>
+        <optgroup label="Middle East / Africa (ar/af/en-NG)">
+          <option>AR · Layla (female)</option>
+          <option>AR · Omar (male)</option>
+          <option>NG · Ade (male)</option>
+          <option>NG · Chiamaka (female)</option>
+        </optgroup>
+        <optgroup label="Asia (hi/ja/ko/zh)">
+          <option>HI · Priya (female)</option>
+          <option>HI · Arjun (male)</option>
+          <option>JA · Hana (female)</option>
+          <option>JA · Riku (male)</option>
+          <option>KO · Minji (female)</option>
+          <option>ZH · Mei (female)</option>
+        </optgroup>
+      </select>
+      <span class="kicker" id="alerts-count"></span>
+    </div>
+    <div class="panel alert-new" id="alert-new" style="display:none;">
+      <div class="panel-title">new alert</div>
+      <div class="alert-grid">
+        <div class="field"><label>platform</label>
+          <select id="na-platform">
+            <option>WhatsApp</option><option>Telegram</option><option>Slack</option>
+            <option>Facebook</option><option>Instagram</option><option>X / Web</option>
+            <option>Gmail</option><option>RSS feed</option>
+          </select></div>
+        <div class="field"><label>watch type</label>
+          <select id="na-kind">
+            <option value="public">Public page — Jina pulls posts</option>
+            <option value="watch">Contact / number / group / channel</option>
+          </select></div>
+        <div class="field"><label>target</label>
+          <input id="na-target" placeholder="page / number / name / group / channel">
+        </div>
+        <div class="field"><label>alert type</label>
+          <select id="na-type"><option>Speech (TTS)</option><option>Push notification</option><option>Both</option></select></div>
+        <div class="field"><label>repeat every</label>
+          <select id="na-repeat">
+            <option value="60">1 minute</option>
+            <option value="120">2 minutes</option>
+            <option value="180">3 minutes</option>
+            <option value="240">4 minutes</option>
+            <option value="300">5 minutes</option>
+          </select></div>
+      </div>
+      <div class="alert-row">
+        <button class="btn btn-primary btn-sm" onclick="addAlertFromForm()">[ arm alert ]</button>
+        <span class="alert-status" id="na-status"></span>
+      </div>
+    </div>
+    <div class="panel alert-advanced" id="alert-advanced" style="display:none;">
+      <div class="panel-title">advanced setup — monitor across platforms</div>
+      <div class="kicker" style="margin-top:4px;">add links, groups, or people on any platform. vigil will watch them all.</div>
+      <div class="alert-grid">
+        <div class="field"><label>platform</label>
+          <select id="aa-platform">
+            <option>Telegram</option><option>WhatsApp</option><option>Facebook</option>
+            <option>Instagram</option><option>X / Web</option><option>Slack</option>
+            <option>Discord</option><option>Gmail</option><option>RSS feed</option>
+          </select></div>
+        <div class="field"><label>watch type</label>
+          <select id="aa-kind">
+            <option value="link">Link / URL</option>
+            <option value="group">Group / channel</option>
+            <option value="person">Person / account</option>
+          </select></div>
+        <div class="field"><label>target</label>
+          <input id="aa-target" placeholder="https://… / group name / @handle">
+        </div>
+      </div>
+      <div class="alert-row">
+        <button class="btn btn-ghost btn-sm" onclick="aaAdd()">[ + add to watch list ]</button>
+        <span class="alert-status" id="aa-status"></span>
+      </div>
+      <div class="aa-entities" id="aa-entities"></div>
+      <div class="alert-row" style="margin-top:10px;">
+        <button class="btn btn-primary btn-sm" onclick="armEntities()">[ arm all as alerts ]</button>
+        <span class="kicker">creates one alert per watch entry</span>
+      </div>
+    </div>
+    <div class="alerts-list" id="alerts-list"></div>
+  </section>
+
+  <!-- ───── MESSAGES ───── -->
+  <section class="view" id="view-messages">
+    <div class="view-header">
+      <h1>messages</h1>
+      <span class="kicker">classified 0-10</span>
+    </div>
+    <div class="chips" id="msg-chips"></div>
+    <div class="terminal-block">
+      <div class="terminal-header"><span>message log</span><span class="live" id="msg-count"></span></div>
+      <div class="terminal-body" id="msg-body"></div>
+    </div>
+  </section>
+
+  <!-- ───── VOICE ───── -->
+  <section class="view" id="view-voice">
+    <div class="view-header">
+      <h1>voice</h1>
+      <span class="kicker">hands-free vigil</span>
+    </div>
+
+    <div class="voice-grid">
+      <div class="terminal-block">
+        <div class="terminal-header"><span>wake word listener</span><span class="live" id="voice-state">standby</span></div>
+        <div class="voice-body">
+          <div class="mic-outer" id="mic-outer" onclick="toggleVoice()" title="click to talk">
+            <div class="mic-inner">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12h-2z"/></svg>
+            </div>
+          </div>
+          <div class="voice-title">listening for <b>"<span id="wake-word">VIGIL</span>"</b></div>
+          <div class="voice-hint" id="voice-hint">wake word detected — say a command</div>
+          <div class="wave" id="wave">
+            <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+          </div>
+          <div class="transcript" id="transcript">&gt; "check the sales group, what happened today?"</div>
+          <div class="voice-reply" id="voice-reply">→ 9 messages, 2 high. @priya confirmed the deal.</div>
+        </div>
+      </div>
+
+      <div class="side-stack">
+        <div class="panel">
+          <div class="panel-title">voice engine</div>
+          <div class="field">
+            <label>stt engine</label>
+            <input list="stt-engines" id="stt-engine" value="Web Speech API">
+            <datalist id="stt-engines">
+              <option value="Web Speech API">
+              <option value="Google Speech">
+              <option value="whisper.cpp (offline)">
+            </datalist>
+          </div>
+          <div class="field">
+            <label>tts voice — 30 voices across 5 regions</label>
+            <select id="tts-voice" onchange="testVoice()">
+              <option>Vigil (Neutral)</option>
+              <option>Vigil (Female)</option>
+              <option>Vigil (Deep)</option>
+              <optgroup label="North America (en-US)">
+                <option>US · Avery (male)</option>
+                <option>US · Casey (female)</option>
+                <option>US · Drew (male)</option>
+                <option>US · Jordy (female)</option>
+                <option>US · Kai (female)</option>
+                <option>US · Zuri (female)</option>
+              </optgroup>
+              <optgroup label="United Kingdom (en-GB)">
+                <option>UK · Charlotte (female)</option>
+                <option>UK · James (male)</option>
+                <option>UK · Olivia (female)</option>
+                <option>UK · William (male)</option>
+              </optgroup>
+              <optgroup label="Europe (de/fr/es/it/nl)">
+                <option>DE · Hannah (female)</option>
+                <option>DE · Sebastian (male)</option>
+                <option>FR · Charlotte (female)</option>
+                <option>FR · Léo (male)</option>
+                <option>ES · Sofia (female)</option>
+                <option>ES · Diego (male)</option>
+                <option>IT · Giulia (female)</option>
+                <option>IT · Marco (male)</option>
+                <option>NL · Femke (female)</option>
+                <option>NL · Daan (male)</option>
+              </optgroup>
+              <optgroup label="Middle East / Africa (ar/af/en-NG)">
+                <option>AR · Layla (female)</option>
+                <option>AR · Omar (male)</option>
+                <option>NG · Ade (male)</option>
+                <option>NG · Chiamaka (female)</option>
+              </optgroup>
+              <optgroup label="Asia (hi/ja/ko/zh)">
+                <option>HI · Priya (female)</option>
+                <option>HI · Arjun (male)</option>
+                <option>JA · Hana (female)</option>
+                <option>JA · Riku (male)</option>
+                <option>KO · Minji (female)</option>
+                <option>ZH · Mei (female)</option>
+              </optgroup>
+            </select>
+          </div>
+          <div class="toggle-row">
+            <div><div class="t-label">Voice alerts (TTS)</div><div class="t-sub">read alerts aloud</div></div>
+            <label class="switch"><input type="checkbox" id="tts-alerts" checked><span class="slider"></span></label>
+          </div>
+          <div class="toggle-row">
+            <div><div class="t-label">Wake word</div><div class="t-sub">trigger phrase — pick a preset or make your own</div></div>
+            <label class="switch"><input type="checkbox" id="wake-enabled" checked><span class="slider"></span></label>
+          </div>
+          <div class="wake-config" id="wake-config">
+            <div class="wake-presets">
+              <span class="wake-chip" data-wake="VIGIL">VIGIL</span>
+              <span class="wake-chip" data-wake="Hey Vigil">Hey Vigil</span>
+              <span class="wake-chip" data-wake="Jarvis">Jarvis</span>
+              <span class="wake-chip" data-wake="Commander">Commander</span>
+              <span class="wake-chip" data-wake="Dude">Dude</span>
+              <span class="wake-chip" data-wake="Computer">Computer</span>
+              <span class="wake-chip" data-wake="Boss">Boss</span>
+              <span class="wake-chip" data-wake="Morning Star">Morning Star</span>
+            </div>
+            <div class="wake-row">
+              <input id="wake-custom" placeholder="or type your own wake word" maxlength="40">
+              <button class="btn btn-ghost btn-sm" onclick="setWakeWord()">[ set ]</button>
+            </div>
+            <div class="kicker" id="wake-status" style="margin-top:6px;">current wake word: "VIGIL"</div>
+          </div>
+          <button class="btn btn-ghost btn-full" id="test-voice" onclick="testVoice()">[ test voice ]</button>
+        </div>
+
+        <div class="terminal-block">
+          <div class="terminal-header"><span>voice commands</span></div>
+          <div class="terminal-body">
+            <div class="log-entry"><span class="log-src">"Vigil, pause alerts"</span> — pauses TTS for 15 min</div>
+            <div class="log-entry"><span class="log-src">"Vigil, resume"</span> — resumes alerts</div>
+            <div class="log-entry"><span class="log-src">"check the sales group"</span> — summarizes group today</div>
+            <div class="log-entry"><span class="log-src">"what's urgent?"</span> — lists high-importance messages</div>
+            <div class="log-entry"><span class="log-src">"reply to @priya"</span> — drafts + sends via Cloud API</div>
+            <div class="log-entry"><span class="log-src">"call the API for me"</span> — hits Vigil Voice REST endpoints</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ───── SETTINGS ───── -->
+  <section class="view" id="view-settings">
+    <div class="view-header">
+      <h1>settings</h1>
+      <span class="kicker">behavior &amp; alerts</span>
+    </div>
+    <div class="panel" style="max-width:560px;">
+      <div class="panel-title">monitoring</div>
+      <div class="toggle-row">
+        <div><div class="t-label">Auto-reply</div><div class="t-sub">reply to messages scored ≥ 7</div></div>
+        <label class="switch"><input type="checkbox" checked><span class="slider"></span></label>
+      </div>
+      <div class="toggle-row">
+        <div><div class="t-label">Voice alerts (TTS)</div><div class="t-sub">read alerts aloud</div></div>
+        <label class="switch"><input type="checkbox" checked><span class="slider"></span></label>
+      </div>
+      <div class="toggle-row">
+        <div><div class="t-label">Pause all</div><div class="t-sub">stop alerts &amp; auto-reply</div></div>
+        <label class="switch"><input type="checkbox"><span class="slider"></span></label>
+      </div>
+    </div>
+  </section>
+
+  <div class="footer-line" id="footer-line" style="display:none;">VIGIL · terminal edition · connection: secure (TLS)</div>
+</main>
+
+<script>
+var LOGGED_IN = false;
+var CURRENT = null;
+
+var CONNECTORS = [
+  { id: 'telegram', name: 'Telegram', icon: 'tg', live: true,
+    desc: 'Bot token — groups & DMs, free, zero-verification.',
+    steps: ['1. Open Telegram and message @BotFather', '2. Run /newbot and copy the bot token', '3. Add the bot to the groups you want to monitor', '4. Paste the token below — done'],
+    modes: [
+      { key: 'token', label: 'Connect bot token', fields: [{ k: 'token', label: 'bot token', ph: '123456:ABC-DEF...' }] },
+      { key: 'watch', label: 'Watch a group / channel / person', fields: [{ k: 'target', label: 'target (name/@handle)', ph: '@priya or CEO announcements' }] }
+    ] },
+  { id: 'whatsapp', name: 'WhatsApp', icon: 'wa', live: true,
+    desc: 'Cloud API — business number, Meta-verified.',
+    steps: ['1. Meta Business Suite → WhatsApp API', '2. Get a phone number ID + access token', '3. Generate a permanent token', '4. Paste credentials below'],
+    modes: [
+      { key: 'api', label: 'Connect Cloud API', fields: [{ k: 'token', label: 'access token', ph: 'EAA...' }, { k: 'phone', label: 'phone number ID', ph: '10 digits' }] },
+      { key: 'watch', label: 'Watch a number / name / group', fields: [{ k: 'target', label: 'number or contact name', ph: '+234... or Sales group' }] }
+    ] },
+  { id: 'gmail', name: 'Gmail', icon: 'gm', live: false,
+    desc: 'IMAP OAuth — inbox polling for alerts.',
+    steps: ['1. Google Cloud Console → enable Gmail API', '2. Create OAuth client (Web app)', '3. Sign in with your Google account', '4. Grant read access to inbox'],
+    modes: [ { key: 'oauth', label: 'Connect with Google (OAuth)', fields: [] } ] },
+  { id: 'instagram', name: 'Instagram', icon: 'ig', live: false,
+    desc: 'Public page posts via Jina + business inbox (paid).',
+    steps: ['1. Use a public page handle — Vigil pulls posts via Jina', '2. Or connect a Meta business inbox for replies', '3. Enter the handle / page below'],
+    modes: [
+      { key: 'public', label: 'Public page — Jina pulls posts', fields: [{ k: 'target', label: 'instagram handle', ph: '@brandname' }] },
+      { key: 'watch', label: 'Watch a person / page', fields: [{ k: 'target', label: 'name or @handle', ph: '@influencer' }] }
+    ] },
+  { id: 'facebook', name: 'Facebook', icon: 'fb', live: false,
+    desc: 'Public page posts via Jina + page messenger.',
+    steps: ['1. Use a public page name — Vigil pulls posts via Jina', '2. Or connect a Meta page for messenger replies', '3. Enter the page / profile below'],
+    modes: [
+      { key: 'public', label: 'Public page — Jina pulls posts', fields: [{ k: 'target', label: 'page name', ph: 'BrandName' }] },
+      { key: 'watch', label: 'Watch a person / page / group', fields: [{ k: 'target', label: 'name', ph: 'Brand page' }] }
+    ] },
+  { id: 'rss', name: 'RSS', icon: 'rss', live: true,
+    desc: 'Feed polling — news, blogs, release notes.',
+    steps: ['1. Find an RSS/Atom feed URL', '2. Paste it below', '3. Vigil polls every 15 min', '4. New items flow into your feed'],
+    modes: [ { key: 'url', label: 'Add feed URL', fields: [{ k: 'target', label: 'feed url', ph: 'https://example.com/feed.xml' }] } ] },
+  { id: 'discord', name: 'Discord', icon: 'dc', live: false,
+    desc: 'Server watcher — bot token.',
+    steps: ['1. Developer Portal → New Application', '2. Create a Bot and copy the token', '3. Invite the bot to your server', '4. Paste token below'],
+    modes: [ { key: 'token', label: 'Connect bot token', fields: [{ k: 'token', label: 'bot token', ph: 'MTE...' }] } ] },
+  { id: 'slack', name: 'Slack', icon: 'sl', live: false,
+    desc: 'Workspace bot — channels & DMs.',
+    steps: ['1. api.slack.com → Create App', '2. Add a Bot Token scope', '3. Install to workspace', '4. Paste token below'],
+    modes: [
+      { key: 'token', label: 'Connect bot token', fields: [{ k: 'token', label: 'bot token', ph: 'xoxb-...' }] },
+      { key: 'watch', label: 'Watch a channel / person', fields: [{ k: 'target', label: 'channel or name', ph: '#sales or @boss' }] }
+    ] },
+  { id: 'x', name: 'X / Web', icon: 'x', live: false,
+    desc: 'Public profile posts via Jina + web search.',
+    steps: ['1. Use a public X handle — Vigil pulls posts via Jina', '2. Optionally watch a profile for mentions', '3. Enter the handle below'],
+    modes: [
+      { key: 'public', label: 'Public profile — Jina pulls posts', fields: [{ k: 'target', label: 'x handle', ph: '@elonmusk' }] },
+      { key: 'watch', label: 'Watch a person', fields: [{ k: 'target', label: 'name or @handle', ph: '@investor' }] }
+    ] }
+];
+
+var ALERTS = [
+  { id: 1, source: 'facebook', kind: 'public', target: 'Airnomics', label: 'Brand page posts', enabled: true, repeat: 60, type: 'Speech (TTS)', lastChecked: null },
+  { id: 2, source: 'whatsapp', kind: 'watch', target: '+2348068404734', label: 'Client DMs', enabled: true, repeat: 60, type: 'Speech (TTS)', lastChecked: null }
+];
+var ALERT_SEQ = 3;
+
+var MESSAGES = [
+  { time: '09:41', src: 'TELEGRAM', user: '@priya', text: 'contract signed, sending over now', score: 9, badge: 'high' },
+  { time: '09:37', src: 'WHATSAPP', user: '+234...840', text: 'my order #1024 has not arrived', score: 8, badge: 'high' },
+  { time: '09:30', src: 'RSS', user: 'medium', text: 'v2.4 release notes published', score: 5, badge: 'med' },
+  { time: '09:12', src: 'GMAIL', user: 'billing@x.io', text: 'invoice for March is due', score: 6, badge: 'med' },
+  { time: '08:55', src: 'TELEGRAM', user: 'group', text: 'good morning everyone', score: 2, badge: 'low' },
+  { time: '08:40', src: 'WHATSAPP', user: 'support', text: 'thanks, resolved the issue', score: 3, badge: 'low' },
+  { time: '08:21', src: 'GMAIL', user: 'news@y.co', text: 'weekly digest — 14 stories', score: 1, badge: 'low' }
+];
+
+var FILTERS = ['all', 'high', 'medium', 'low'];
+var ACTIVE_FILTER = 'all';
+
+function $(id) { return document.getElementById(id); }
+function showView(name) {
+  document.querySelectorAll('.view').forEach(function(v) { v.classList.remove('active'); });
+  document.querySelectorAll('.nav-links a').forEach(function(a) { a.classList.remove('active'); });
+  var v = $('view-' + name);
+  if (v) v.classList.add('active');
+  var link = document.querySelector('[data-link="' + name + '"]');
+  if (link) link.classList.add('active');
+  var foot = $('footer-line');
+  if (foot) foot.style.display = (name === 'dashboard') ? 'block' : 'none';
+  CURRENT = name;
+  window.scrollTo(0, 0);
+}
+function go(name) {
+  if (!LOGGED_IN && name !== 'login') { showView('login'); return; }
+  showView(name);
+}
+
+/* ── auth ── */
+function loginSocial(provider) {
+  if (provider === 'email') {
+    addLog('INFO', 'magic link sent to your inbox — check your email', 0, 'low');
+    return;
+  }
+  LOGGED_IN = true;
+  $('nav-user').textContent = 'user: ' + (provider === 'demo' ? 'operator@vigil' : provider + '@vigil') + ' · $';
+  $('footer-line').style.display = 'block';
+  showView('dashboard');
+}
+
+/* ── connectors ── */
+function iconSVG(key) {
+  var S = {
+    tg: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M9.04 15.15l-.55 4.05c.65 0 .94-.28 1.28-.6l2.94-2.73 5.6 4.03c1.02.57 1.75.27 2.02-.93L23.6 3.92c.34-1.5-.54-2.1-1.57-1.73L1.17 9.83c-1.5.57-1.48 1.4-.26 1.76l5.37 1.65 12.4-7.68c.55-.36 1.06-.16.65.2L9.04 15.15z"/></svg>',
+    wa: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M17.47 14.38c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.64.07-.3-.15-1.26-.46-2.4-1.48-.89-.79-1.49-1.77-1.66-2.07-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.08-.15-.67-1.62-.92-2.22-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.8.37-.27.3-1.04 1.02-1.04 2.49s1.07 2.89 1.22 3.09c.15.2 2.1 3.2 5.08 4.49.71.31 1.26.49 1.69.63.71.23 1.36.2 1.87.12.57-.09 1.76-.72 2.01-1.41.25-.7.25-1.29.17-1.41-.07-.13-.27-.2-.57-.35zM12.05 21.79h-.01a9.87 9.87 0 0 1-5.03-1.38l-.36-.21-3.74.98 1-3.64-.24-.37a9.86 9.86 0 0 1-1.51-5.26c0-5.45 4.44-9.88 9.9-9.88a9.83 9.83 0 0 1 7 2.9 9.83 9.83 0 0 1 2.89 7c0 5.45-4.44 9.88-9.9 9.88zm8.42-18.3A11.8 11.8 0 0 0 12.05 0C5.5 0 .16 5.33.16 11.89c0 2.1.55 4.14 1.59 5.94L0 24l6.33-1.66a11.9 11.9 0 0 0 5.71 1.45c6.55 0 11.89-5.33 11.89-11.89 0-3.18-1.24-6.16-3.46-8.41z"/></svg>',
+    gm: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z"/></svg>',
+    rss: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="6.18" cy="17.82" r="2.18"/><path d="M4 4.44v2.83c7.03 0 12.73 5.7 12.73 12.73h2.83A15.56 15.56 0 0 0 4 4.44zm0 5.66v2.83a9.9 9.9 0 0 1 9.9 9.9h2.83A12.73 12.73 0 0 0 4 10.1z"/></svg>',
+    dc: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M20.32 4.37a19.8 19.8 0 0 0-4.89-1.52.07.07 0 0 0-.08.04c-.21.38-.44.87-.6 1.25a18.3 18.3 0 0 0-5.5 0 12.6 12.6 0 0 0-.61-1.25.08.08 0 0 0-.08-.04 19.74 19.74 0 0 0-4.88 1.52.07.07 0 0 0-.04.03C.53 9.05-.32 13.58.1 18.06a.08.08 0 0 0 .03.05 19.9 19.9 0 0 0 5.99 3.03.08.08 0 0 0 .08-.03c.46-.63.87-1.3 1.22-2a.08.08 0 0 0-.04-.11 13.1 13.1 0 0 1-1.87-.9.08.08 0 0 1-.01-.13c.13-.1.25-.19.37-.29a.07.07 0 0 1 .08-.01c3.92 1.79 8.18 1.79 12.06 0a.07.07 0 0 1 .08.01c.12.1.25.2.37.3a.08.08 0 0 1 0 .12 12.3 12.3 0 0 1-1.88.9.08.08 0 0 0-.04.12c.36.7.77 1.36 1.22 2a.08.08 0 0 0 .08.03 19.84 19.84 0 0 0 6.02-3.03.08.08 0 0 0 .03-.05c.5-5.18-.84-9.68-3.55-13.66a.06.06 0 0 0-.03-.03zM8.02 15.33c-1.18 0-2.14-1.08-2.14-2.42 0-1.33.95-2.42 2.14-2.42 1.2 0 2.16 1.09 2.14 2.42 0 1.34-.95 2.42-2.14 2.42zm7.97 0c-1.18 0-2.14-1.08-2.14-2.42 0-1.33.95-2.42 2.14-2.42 1.2 0 2.16 1.09 2.14 2.42 0 1.34-.95 2.42-2.14 2.42z"/></svg>',
+    x: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M18.9 1.15h3.68l-8.04 9.19L24 22.85h-7.41l-5.8-7.58-6.64 7.58H.47l8.6-9.83L0 1.15h7.59l5.24 6.93L18.9 1.15zm-1.29 19.5h2.04L6.49 3.24H4.3L17.61 20.65z"/></svg>',
+    ig: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.16c3.2 0 3.58.01 4.85.07 1.17.05 1.8.25 2.23.41.56.22.96.48 1.38.9.42.42.68.82.9 1.38.16.42.36 1.06.41 2.23.06 1.27.07 1.65.07 4.85s-.01 3.58-.07 4.85c-.05 1.17-.25 1.8-.41 2.23-.22.56-.48.96-.9 1.38-.42.42-.82.68-1.38.9-.42.16-1.06.36-2.23.41-1.27.06-1.65.07-4.85.07s-3.58-.01-4.85-.07c-1.17-.05-1.8-.25-2.23-.41a3.72 3.72 0 0 1-1.38-.9 3.72 3.72 0 0 1-.9-1.38c-.16-.42-.36-1.06-.41-2.23-.06-1.27-.07-1.65-.07-4.85s.01-3.58.07-4.85c.05-1.17.25-1.8.41-2.23.22-.56.48-.96.9-1.38.42-.42.82-.68 1.38-.9.42-.16 1.06-.36 2.23-.41 1.27-.06 1.65-.07 4.85-.07zM12 0C8.74 0 8.33.01 7.05.07 5.78.13 4.9.33 4.14.63a5.9 5.9 0 0 0-2.13 1.38A5.9 5.9 0 0 0 .63 4.14C.33 4.9.13 5.78.07 7.05.01 8.33 0 8.74 0 12s.01 3.67.07 4.95c.06 1.27.26 2.15.56 2.91.3.79.72 1.47 1.38 2.13a5.9 5.9 0 0 0 2.13 1.38c.76.3 1.64.5 2.91.56 1.28.06 1.69.07 4.95.07s3.67-.01 4.95-.07c1.27-.06 2.15-.26 2.91-.56a5.9 5.9 0 0 0 2.13-1.38 5.9 5.9 0 0 0 1.38-2.13c.3-.76.5-1.64.56-2.91.06-1.28.07-1.69.07-4.95s-.01-3.67-.07-4.95c-.06-1.27-.26-2.15-.56-2.91a5.9 5.9 0 0 0-1.38-2.13A5.9 5.9 0 0 0 19.86.63c-.76-.3-1.64-.5-2.91-.56C15.67.01 15.26 0 12 0zm0 5.84a6.16 6.16 0 1 0 0 12.32 6.16 6.16 0 0 0 0-12.32zM12 16a4 4 0 1 1 0-8 4 4 0 0 1 0 8zm6.41-11.85a1.44 1.44 0 1 0 0 2.88 1.44 1.44 0 0 0 0-2.88z"/></svg>',
+    sl: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M5.04 12.87a5.32 5.32 0 0 1-5.04-5.42c0-2.9 2.3-5.3 5.1-5.3a5.4 5.4 0 0 1 5.15 5.31v5.4H5.04zm2.69-9.22c-2.06 0-3.6 1.6-3.6 3.61 0 2 1.54 3.6 3.6 3.6h.9v-3.6c0-2.01-1.54-3.61-3.6-3.61zm10.74 2.5c0-1.16-.94-2.1-2.1-2.1-1.16 0-2.1.94-2.1 2.1v2.69h2.1c1.16 0 2.1-.94 2.1-2.1zm-.9 4.38h-5.13a2.66 2.66 0 0 1-2.68-2.65A2.67 2.67 0 0 1 11.35 5.4c.67 0 1.24.23 1.7.68.38-.26.6-.6.6-.6.42-.4.97-.62 1.56-.62 1.3 0 2.3 1.06 2.3 2.33v2.85zm-2.68-2.1c.55 0 1-.45 1-1 0-.56-.45-1-1-1-.56 0-1 .44-1 1 0 .55.44 1 1 1zm3.13 7.32c.52-.9 1.53-1.51 2.7-1.51 1.65 0 3 1.35 3 3 0 .24-.03.48-.08.7l-1.33.47.13-1.29a1.84 1.84 0 0 0-1.72-1.17c-1.02 0-1.86.84-1.86 1.86 0 1.03.84 1.87 1.86 1.87.42 0 .8-.14 1.12-.37l.79 1.16c-.57.35-1.23.55-1.95.55-.32 0-.62-.05-.91-.13v1.28c0 .3.06.58.17.84-1.28.86-2.83 1.36-4.5 1.36-4.42 0-8.01-3.59-8.01-8.01 0-.15.01-.31.02-.46a4.4 4.4 0 0 0 2.7 3.9v-1.28c-1.72-.9-2.62-2.68-2.62-4.62H2.07c0 2.17.8 4.26 2.26 5.84a8.9 8.9 0 0 1 2.27-1.14v-1.56h2.13v5.63c.4.2.83.36 1.26.49v-6.12h2.51v1.53h2.51v-1.53h2.51v2.31z"/></svg>',
+    fb: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M24 12.07C24 5.4 18.63 0 12 0S0 5.4 0 12.07C0 18.1 4.39 23.09 10.13 24v-8.44H7.08v-3.49h3.05V9.41c0-3.02 1.79-4.7 4.53-4.7 1.31 0 2.68.24 2.68.24v2.97h-1.51c-1.49 0-1.96.93-1.96 1.89v2.26h3.33l-.53 3.49h-2.8V24C19.61 23.09 24 18.1 24 12.07z"/></svg>',
+    al: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22zm7-5.34V11a7 7 0 0 0-5-6.71V3a2 2 0 0 0-4 0v1.29A7 7 0 0 0 5 11v5.66L3.29 18.4A1 1 0 0 0 4.06 20h15.88a1 1 0 0 0 .77-1.6L19 16.66z"/></svg>'
+  };
+  return S[key] || '';
+}
+var ACTIVE_CONN = null;
+var ACTIVE_MODE = null;
+function renderConnectors() {
+  var grid = $('conn-grid');
+  grid.innerHTML = '';
+  CONNECTORS.forEach(function(c) {
+    var card = document.createElement('div');
+    card.className = 'conn-card';
+    card.innerHTML =
+      '<div class="conn-icon">' + iconSVG(c.icon) + '</div>' +
+      '<div class="conn-mid">' +
+      '<div class="conn-top"><span class="conn-name">' + c.name + '</span>' +
+      '<span class="status-dot ' + (c.live ? 'online' : 'offline') + '">' + (c.live ? 'live' : 'off') + '</span></div>' +
+      '<div class="conn-desc">' + c.desc + '</div></div>' +
+      '<button class="btn btn-sm ' + (c.live ? 'btn-connected' : 'btn-connect') + '" data-id="' + c.id + '">' +
+      (c.live ? '[ connected ]' : '[ connect ]') + '</button>';
+    grid.appendChild(card);
+  });
+  grid.querySelectorAll('.btn-connect').forEach(function(b) {
+    b.addEventListener('click', function() {
+      openWizard(b.getAttribute('data-id'));
+    });
+  });
+}
+function openWizard(id) {
+  var c = CONNECTORS.find(function(x) { return x.id === id; });
+  if (!c) return;
+  ACTIVE_CONN = c;
+  ACTIVE_MODE = c.modes[0].key;
+  var w = $('conn-wizard');
+  w.style.display = 'block';
+  $('cw-title').textContent = 'connect ' + c.name.toLowerCase();
+  $('cw-steps').innerHTML = c.steps.map(function(s) {
+    return '<div class="cw-step"><span class="num">' + (c.steps.indexOf(s) + 1) + '</span>' + s + '</div>';
+  }).join('');
+  $('cw-modes').innerHTML = '';
+  c.modes.forEach(function(m) {
+    var b = document.createElement('button');
+    b.className = 'cw-mode' + (m.key === ACTIVE_MODE ? ' active' : '');
+    b.textContent = m.key === 'watch' ? '⇄ ' + m.label : '→ ' + m.label;
+    b.addEventListener('click', function() {
+      ACTIVE_MODE = m.key;
+      document.querySelectorAll('.cw-mode').forEach(function(x) { x.classList.remove('active'); });
+      b.classList.add('active');
+      renderCwFields();
+    });
+    $('cw-modes').appendChild(b);
+  });
+  renderCwFields();
+  w.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+function renderCwFields() {
+  var mode = ACTIVE_CONN.modes.find(function(m) { return m.key === ACTIVE_MODE; });
+  var box = $('cw-fields');
+  if (!mode || !mode.fields.length) { box.innerHTML = ''; return; }
+  box.innerHTML = mode.fields.map(function(f) {
+    return '<div class="field"><label>' + f.label + '</label><input data-field="' + f.k + '" placeholder="' + f.ph + '"></div>';
+  }).join('');
+}
+function closeWizard() {
+  $('conn-wizard').style.display = 'none';
+  ACTIVE_CONN = null;
+  ACTIVE_MODE = null;
+}
+function saveConnector() {
+  if (!ACTIVE_CONN) return;
+  var c = ACTIVE_CONN;
+  var mode = c.modes.find(function(m) { return m.key === ACTIVE_MODE; });
+  var vals = {};
+  (mode ? mode.fields : []).forEach(function(f) {
+    var inp = document.querySelector('[data-field="' + f.k + '"]');
+    vals[f.k] = inp ? inp.value.trim() : '';
+  });
+  var status = $('cw-status');
+
+  if (ACTIVE_MODE === 'watch' || (mode && ['public', 'watch'].indexOf(ACTIVE_MODE) !== -1)) {
+    var target = vals.target || '';
+    if (!target) {
+      status.className = 'alert-status blink';
+      status.textContent = '⚠ enter a target first';
+      return;
+    }
+    var a = {
+      id: ALERT_SEQ++,
+      source: c.id,
+      kind: ACTIVE_MODE,
+      target: target,
+      label: (ACTIVE_MODE === 'public' ? 'Public posts' : 'Contact watch') + ' · ' + target,
+      enabled: true,
+      repeat: 60,
+      type: 'Speech (TTS)',
+      lastChecked: null
+    };
+    ALERTS.push(a);
+    c.live = true;
+    status.className = 'alert-status armed';
+    status.textContent = '✓ saved — routed to Alerts';
+    renderAlerts();
+    renderStats();
+    renderSideSources();
+    addLog('ALERT', 'armed: ' + target + ' on ' + c.name + ' → alerts', 8, 'high');
+    speakAlert(alertLine(a));
+    setTimeout(function() { closeWizard(); showView('alerts'); }, 700);
+    return;
+  }
+
+  var missing = (mode ? mode.fields : []).some(function(f) { return !vals[f.k]; });
+  if (missing) {
+    status.className = 'alert-status blink';
+    status.textContent = '⚠ fill in the credentials above';
+    return;
+  }
+  c.live = true;
+  status.className = 'alert-status armed';
+  status.textContent = '✓ ' + c.name + ' connected';
+  renderStats();
+  renderSideSources();
+  addLog('INFO', 'connector ' + c.name + ' attached', 0, 'low');
+  setTimeout(function() { closeWizard(); }, 700);
+}
+
+/* ── stats & side sources ── */
+function renderStats() {
+  var live = CONNECTORS.filter(function(c) { return c.live; }).length;
+  $('stat-live').textContent = live + '/9';
+  $('stat-status').textContent = live > 0 ? 'ONLINE' : 'STANDBY';
+}
+function renderSideSources() {
+  var box = $('side-sources');
+  box.innerHTML = '';
+  CONNECTORS.forEach(function(c) {
+    if (!c.live) return;
+    var row = document.createElement('div');
+    row.className = 'source-status';
+    row.innerHTML = '<span class="name">' + c.name + '</span><span class="st" style="color:var(--c-accent)">● live</span>';
+    box.appendChild(row);
+  });
+}
+
+/* ── log feed ── */
+function addLog(src, text, score, badge) {
+  var body = $('log-body');
+  var entry = document.createElement('div');
+  entry.className = 'log-entry';
+  var now = new Date();
+  var hh = String(now.getHours()).padStart(2, '0');
+  var mm = String(now.getMinutes()).padStart(2, '0');
+  var ss = String(now.getSeconds()).padStart(2, '0');
+  var time = hh + ':' + mm + ':' + ss;
+  var cls = 'badge-' + badge;
+  var lbl = badge.toUpperCase();
+  entry.innerHTML =
+    '<div class="log-line"><span class="log-time">' + time + '</span>' +
+    '<span class="log-src">' + src + '</span>' +
+    '<span class="badge ' + cls + '">' + lbl + (score ? ' ' + score : '') + '</span>' +
+    '<span class="log-text">' + text + '</span></div>';
+  body.insertBefore(entry, body.firstChild);
+  while (body.children.length > 40) body.removeChild(body.lastChild);
+  var n = $('stat-msgs');
+  n.textContent = (parseInt(n.textContent, 10) || 0) + 1;
+  if (score >= 7) {
+    var h = $('stat-high');
+    h.textContent = (parseInt(h.textContent, 10) || 0) + 1;
+  }
+  renderMessages();
+}
+setInterval(function() {
+  if (!LOGGED_IN || CURRENT !== 'dashboard') return;
+  var samples = [
+    { src: 'TELEGRAM', text: 'incoming: "status update on the deal"', score: 7, badge: 'high' },
+    { src: 'WHATSAPP', text: 'incoming: "are you there?"', score: 6, badge: 'med' },
+    { src: 'RSS', text: 'new item from feed "engineering"', score: 4, badge: 'med' },
+    { src: 'GMAIL', text: 're: quarterly report', score: 5, badge: 'med' }
+  ];
+  var s = samples[Math.floor(Math.random() * samples.length)];
+  addLog(s.src, s.text, s.score, s.badge);
+}, 12000);
+
+/* ── clock ── */
+setInterval(function() {
+  var d = new Date();
+  var s = d.toISOString().slice(0, 19).replace('T', ' ') + ' UTC';
+  if ($('dash-clock')) $('dash-clock').textContent = s;
+}, 1000);
+
+/* ── messages ── */
+function renderFilters() {
+  var box = $('msg-chips');
+  box.innerHTML = '';
+  FILTERS.forEach(function(f) {
+    var chip = document.createElement('button');
+    chip.className = 'chip' + (f === ACTIVE_FILTER ? ' active' : '');
+    chip.textContent = f === 'all' ? '[ all ]' : '[ ' + f + ' ]';
+    chip.addEventListener('click', function() {
+      ACTIVE_FILTER = f;
+      renderFilters();
+      renderMessages();
+    });
+    box.appendChild(chip);
+  });
+}
+function renderMessages() {
+  var body = $('msg-body');
+  body.innerHTML = '';
+  var rows = MESSAGES.filter(function(m) {
+    if (ACTIVE_FILTER === 'all') return true;
+    if (ACTIVE_FILTER === 'high') return m.badge === 'high';
+    if (ACTIVE_FILTER === 'medium') return m.badge === 'med';
+    return m.badge === 'low';
+  });
+  $('msg-count').textContent = rows.length + ' messages';
+  rows.forEach(function(m) {
+    var row = document.createElement('div');
+    row.className = 'log-entry msg-row';
+    row.innerHTML =
+      '<div class="m-left"><span class="log-time">' + m.time + '</span>' +
+      '<span class="log-src">' + m.src + '</span>' +
+      '<span class="log-user">' + m.user + '</span>' +
+      '<span class="log-text m-text">' + m.text + '</span></div>' +
+      '<span class="badge badge-' + m.badge + '">' + m.badge + ' ' + m.score + '</span>';
+    body.appendChild(row);
+  });
+}
+
+/* ── voice ── */
+var WAKE_WORD = 'VIGIL';
+var WAKE_PRESETS = {
+  'VIGIL': 'formal — crisp, always on',
+  'Hey Vigil': 'formal — friendly assistant',
+  'Jarvis': 'formal — the butler vibe',
+  'Commander': 'formal — military discipline',
+  'Dude': 'funny — casual, zero formality',
+  'Computer': 'funny — classic sci-fi',
+  'Boss': 'funny — you are the boss',
+  'Morning Star': 'funny — dramatic entrance'
+};
+function setWakeWord() {
+  var input = $('wake-custom');
+  var word = (input.value || '').trim();
+  if (!word) return;
+  WAKE_WORD = word;
+  $('wake-word').textContent = word;
+  $('wake-status').textContent = 'current wake word: "' + word + '"';
+  input.value = '';
+  addLog('VOICE', 'wake word set to "' + word + '"', 2, 'low');
+}
+function pickWakePreset(chip) {
+  WAKE_WORD = chip.dataset.wake;
+  $('wake-word').textContent = WAKE_WORD;
+  $('wake-status').textContent = 'current wake word: "' + WAKE_WORD + '" — ' + (WAKE_PRESETS[WAKE_WORD] || '');
+  addLog('VOICE', 'wake word set to "' + WAKE_WORD + '"', 2, 'low');
+}
+function bindWakeChips() {
+  var chips = document.querySelectorAll('.wake-chip');
+  chips.forEach(function(ch) {
+    ch.addEventListener('click', function() {
+      document.querySelectorAll('.wake-chip').forEach(function(x) { x.classList.remove('active'); });
+      ch.classList.add('active');
+      pickWakePreset(ch);
+    });
+  });
+}
+var VOICE_LISTENING = false;
+var VOICE_TIMER = null;
+var VOICE_TTS_TURNS = ['check the sales group, what happened today?', 'what\'s the most urgent message right now?', 'reply to @priya, thanks for the update', 'pause alerts for 15 minutes', 'call the voice api, transcribe this file', 'what did gmail say in the last hour?'];
+
+function toggleVoice() {
+  var mic = $('mic-outer');
+  var wave = $('wave');
+  var hint = $('voice-hint');
+  var state = $('voice-state');
+  if (VOICE_LISTENING) {
+    VOICE_LISTENING = false;
+    clearTimeout(VOICE_TIMER);
+    mic.classList.remove('listening');
+    wave.classList.remove('active');
+    state.textContent = 'idle';
+    hint.textContent = 'click the mic to talk';
+    $('transcript').textContent = '';
+    $('voice-reply').textContent = '';
+    return;
+  }
+  VOICE_LISTENING = true;
+  mic.classList.add('listening');
+  wave.classList.add('active');
+  state.textContent = 'listening';
+  var t = VOICE_TTS_TURNS[Math.floor(Math.random() * VOICE_TTS_TURNS.length)];
+  $('transcript').textContent = '> "' + t + '"';
+  VOICE_TIMER = setTimeout(function() {
+    $('voice-reply').textContent = '→ ' + t.split(',')[0] + ': done. ' + voiceReplyFor(t);
+    state.textContent = 'speaking';
+    addLog('VOICE', 'command: "' + t.split(',')[0] + '"', 4, 'med');
+    setTimeout(function() {
+      mic.classList.remove('listening');
+      wave.classList.remove('active');
+      state.textContent = 'standby';
+      VOICE_LISTENING = false;
+    }, 2600);
+  }, 2200);
+}
+function voiceReplyFor(cmd) {
+  if (cmd.indexOf('urgent') !== -1) return '2 high-importance messages. @priya [9/10] — deal confirmed.';
+  if (cmd.indexOf('reply') !== -1) return 'sent as Airnomics via Cloud API. attribution: from @priya.';
+  if (cmd.indexOf('pause') !== -1) return 'alerts paused for 15 minutes.';
+  if (cmd.indexOf('api') !== -1) return 'POST /v1/stt returned 0:42.1s transcript, billed 1 min.';
+  if (cmd.indexOf('gmail') !== -1) return '7 emails, 1 high: billing@x.io — invoice due.';
+  return '9 messages, 2 high. @priya confirmed the deal.';
+}
+function testVoice() {  var label = $('tts-voice').value || 'Vigil';
+  var v = $('voice-reply');
+  var say = 'Hello. This is the Vigil voice — ' + label.replace(/\s*\((male|female)\)/, '') + '. Never miss what matters.';
+  if (v) v.textContent = '→ testing voice: "' + label + '" on ' + ($('stt-engine').value || 'Web Speech API') + '... OK.';
+  addLog('VOICE', 'voice self-test passed', 2, 'low');
+  if (!window.speechSynthesis) {
+    if (v) v.textContent = '→ ⚠ this browser has no speech synthesis.';
+    return;
+  }
+  var u = new SpeechSynthesisUtterance(say);
+  u.rate = 0.95;
+  if (!/^vigil/i.test(label)) {
+    var pick = matchVoice(label);
+    if (pick) u.voice = pick;
+  }
+  window.speechSynthesis.speak(u);
+}
+
+/* ── alerts page ── */
+function showNewAlert() {
+  var n = $('alert-new');
+  n.style.display = n.style.display === 'none' ? 'block' : 'none';
+}
+function addAlertFromForm() {
+  var target = $('na-target').value.trim();
+  if (!target) {
+    $('na-status').className = 'alert-status blink';
+    $('na-status').textContent = '⚠ enter a target first';
+    return;
+  }
+  var sourceMap = { 'X / Web': 'x', 'RSS feed': 'rss' };
+  var src = sourceMap[$('na-platform').value] || $('na-platform').value.toLowerCase();
+  var a = {
+    id: ALERT_SEQ++,
+    source: src,
+    kind: $('na-kind').value,
+    target: target,
+    label: ($('na-kind').value === 'public' ? 'Public posts' : 'Contact watch') + ' · ' + target,
+    enabled: true,
+    repeat: parseInt($('na-repeat').value, 10),
+    type: $('na-type').value,
+    lastChecked: null
+  };
+  ALERTS.push(a);
+  $('na-target').value = '';
+  $('alert-new').style.display = 'none';
+  $('na-status').className = 'alert-status';
+  $('na-status').textContent = '';
+  renderAlerts();
+  addLog('ALERT', 'armed: ' + target + ' on ' + $('na-platform').value, 8, 'high');
+  speakAlert(alertLine(a));
+}
+var ALERT_TIMERS = {};
+function scheduleAlert(a) {
+  clearInterval(ALERT_TIMERS[a.id]);
+  if (!a.enabled || !a.fired || !a.repeat) return;
+  ALERT_TIMERS[a.id] = setInterval(function() {
+    if (!a.enabled || !a.fired) { clearInterval(ALERT_TIMERS[a.id]); return; }
+    a.cycles = (a.cycles || 0) + 1;
+    speakAlert(alertLine(a));
+    addLog('ALERT', 'repeat ' + a.cycles + ': ' + a.target + ' unacknowledged', 9, 'high');
+    renderAlerts();
+  }, a.repeat * 1000);
+}
+function showAdvanced() {
+  var p = $('alert-advanced');
+  p.style.display = p.style.display === 'none' ? 'block' : 'none';
+}
+var AA_LIST = [];
+function aaAdd() {
+  var target = $('aa-target').value.trim();
+  if (!target) {
+    $('aa-status').className = 'alert-status blink';
+    $('aa-status').textContent = '⚠ add a link, group, or person first';
+    return;
+  }
+  var platform = $('aa-platform').value;
+  var kind = $('aa-kind').value;
+  AA_LIST.push({ platform: platform, kind: kind, target: target });
+  $('aa-target').value = '';
+  $('aa-status').className = 'alert-status';
+  $('aa-status').textContent = '';
+  renderAA();
+  addLog('ALERT', 'advanced watch + ' + kind + ': ' + target + ' on ' + platform, 6, 'low');
+}
+function renderAA() {
+  var box = $('aa-entities');
+  box.innerHTML = '';
+  AA_LIST.forEach(function(e, i) {
+    var c = CONNECTORS.find(function(x) { return x.name === e.platform; });
+    var row = document.createElement('div');
+    row.className = 'aa-row';
+    row.innerHTML =
+      '<div class="aa-cell aa-kind">' + (e.kind === 'link' ? '🔗' : e.kind === 'group' ? '👥' : '👤') + '</div>' +
+      '<div class="aa-cell">' + e.platform + '</div>' +
+      '<div class="aa-cell aa-target">' + e.target + '</div>' +
+      '<button class="btn btn-sm btn-del" onclick="aaRemove(' + i + ')">[ × ]</button>';
+    box.appendChild(row);
+  });
+  if (!AA_LIST.length) box.innerHTML = '<div class="kicker">watch list is empty — add a link, group, or person</div>';
+}
+function aaRemove(i) {
+  AA_LIST.splice(i, 1);
+  renderAA();
+}
+function armEntities() {
+  if (!AA_LIST.length) return;
+  AA_LIST.forEach(function(e) {
+    var src = e.platform.toLowerCase();
+    if (src === 'x / web') src = 'x';
+    var a = {
+      id: ALERT_SEQ++,
+      source: src,
+      kind: e.kind === 'link' ? 'public' : 'watch',
+      target: e.target,
+      label: e.kind + ': ' + e.target + ' on ' + e.platform,
+      enabled: true,
+      repeat: 60,
+      type: 'Speech (TTS)',
+      lastChecked: null
+    };
+    ALERTS.push(a);
+    addLog('ALERT', 'armed ' + e.kind + ' alert: ' + e.target + ' on ' + e.platform, 8, 'high');
+    scheduleAlert(a);
+  });
+  var count = AA_LIST.length;
+  AA_LIST = [];
+  renderAA();
+  renderAlerts();
+  speakAlert('Armed ' + count + ' alerts across platforms. Vigil is watching.');
+}
+function simulateUpdate() {
+  var armed = ALERTS.filter(function(x) { return x.enabled; });
+  if (!armed.length) {
+    addLog('INFO', 'no armed alerts to simulate — add one first', 0, 'low');
+    return;
+  }
+  var pick = parseInt($('sim-select') && $('sim-select').value, 10);
+  var target = armed.find(function(x) { return x.id === pick; }) || armed[Math.floor(Math.random() * armed.length)];
+  fireAlert(target.id);
+}
+function fireAlert(id) {
+  var a = ALERTS.find(function(x) { return x.id === id; });
+  if (!a) return;
+  a.fired = true;
+  a.cycles = 0;
+  speakAlert(alertLine(a));
+  addLog('ALERT', 'UPDATE: ' + a.target + ' — new update detected', 10, 'high');
+  scheduleAlert(a);
+  renderAlerts();
+}
+function acknowledgeAlert(id) {
+  var a = ALERTS.find(function(x) { return x.id === id; });
+  if (!a) return;
+  a.fired = false;
+  clearInterval(ALERT_TIMERS[id]);
+  addLog('ALERT', 'acknowledged: ' + a.target, 0, 'low');
+  renderAlerts();
+}
+function toggleAlert(id) {
+  var a = ALERTS.find(function(x) { return x.id === id; });
+  if (!a) return;
+  a.enabled = !a.enabled;
+  if (!a.enabled) { a.fired = false; clearInterval(ALERT_TIMERS[a.id]); }
+  renderAlerts();
+  addLog('ALERT', (a.enabled ? 're-armed' : 'disabled') + ': ' + a.target, a.enabled ? 8 : 0, a.enabled ? 'high' : 'low');
+}
+function deleteAlert(id) {
+  clearInterval(ALERT_TIMERS[id]);
+  ALERTS = ALERTS.filter(function(x) { return x.id !== id; });
+  renderAlerts();
+  addLog('ALERT', 'removed alert #' + id, 0, 'low');
+}
+function renderAlerts() {
+  var list = $('alerts-list');
+  if (!list) return;
+  list.innerHTML = '';
+  $('alerts-count').textContent = ALERTS.length + ' armed';
+  ALERTS.forEach(function(a) {
+    var c = CONNECTORS.find(function(x) { return x.id === a.source; });
+    var name = c ? c.name : a.source;
+    var card = document.createElement('div');
+    card.className = 'alert-card' + (a.enabled ? ' armed' : '') + (a.fired ? ' firing' : '');
+    card.innerHTML =
+      '<div class="conn-icon">' + (c ? iconSVG(c.icon) : iconSVG('al')) + '</div>' +
+      '<div class="alert-mid">' +
+      '<div class="alert-top">' +
+      '<span class="alert-name">' + name + '</span>' +
+      '<span class="alert-tag">' + (a.kind === 'public' ? 'public page' : 'watch') + '</span>' +
+      '<span class="alert-tag kind">' + a.type + '</span>' +
+      '</div>' +
+      '<div class="alert-sub">' + a.label + ' · repeat ' + (a.repeat ? Math.round(a.repeat / 60) + ' min' : 'once') + '</div>' +
+      '</div>' +
+      '<div class="alert-actions">' +
+      '<span class="alert-rep" style="color:' + (a.enabled ? 'var(--c-accent)' : 'var(--c-text-secondary)') + '">' + (a.enabled ? (a.fired ? '● firing' : '● on') : '○ off') + '</span>' +
+      (a.fired ? '<button class="btn btn-sm btn-ack" onclick="acknowledgeAlert(' + a.id + ')">[ acknowledge ]</button>' : '') +
+      '<button class="btn btn-sm btn-ghost-sm btn-ghost" onclick="toggleAlert(' + a.id + ')">[ ' + (a.enabled ? 'disable' : 'enable') + ' ]</button>' +
+      '<button class="btn btn-sm btn-del" onclick="deleteAlert(' + a.id + ')">[ delete ]</button>' +
+      '</div>';
+    list.appendChild(card);
+  });
+  var sim = $('sim-select');
+  if (sim) {
+    var cur = sim.value;
+    sim.innerHTML = '<option value="">any armed alert</option>';
+    ALERTS.forEach(function(a) {
+      if (!a.enabled) return;
+      var c = CONNECTORS.find(function(x) { return x.id === a.source; });
+      var o = document.createElement('option');
+      o.value = a.id;
+      o.textContent = (c ? c.name : a.source) + ' · ' + a.target;
+      sim.appendChild(o);
+    });
+    sim.value = cur;
+  }
+}
+var ALERT_PHRASES = {
+  watch: [
+    'You have a message in {t} on {p}, and you have not responded.',
+    'There is a new message waiting for you in {t}.',
+    'Someone just wrote in {t} — it is still unanswered.',
+    'A message landed in {t} that needs your attention.',
+    'You still owe a reply in {t}.'
+  ],
+  public: [
+    '{t} just published a new post on {p}.',
+    'New activity from {t} on {p}.',
+    '{t} shared an update you should see.',
+    'Something new dropped from {t}.',
+    'Heads up — {t} posted again.'
+  ]
+};
+function alertLine(a) {
+  var list = ALERT_PHRASES[a.kind === 'public' ? 'public' : 'watch'] || ALERT_PHRASES.watch;
+  var c = CONNECTORS.find(function(x) { return x.id === a.source; });
+  var p = c ? c.name : a.source;
+  var idx = (a.cycles || 0) % list.length;
+  return list[idx].replace('{t}', a.target).replace('{p}', p);
+}
+function speakAlert(text) {
+  var reply = $('voice-reply');
+  if (reply) reply.textContent = '→ 🔔 ' + text;
+  if ($('tts-alerts') && $('tts-alerts').checked && window.speechSynthesis) {
+    var u = new SpeechSynthesisUtterance(text);
+    u.rate = 0.95;
+    var want = $('alerts-voice') && $('alerts-voice').value;
+    if (want && !/^vigil/i.test(want)) {
+      var pick = matchVoice(want);
+      if (pick) u.voice = pick;
+    }
+    window.speechSynthesis.speak(u);
+  }
+}
+function testAlertVoice() {
+  var v = $('alerts-voice');
+  if (!v) return;
+  var label = v.value;
+  var u = new SpeechSynthesisUtterance('Alert. This is ' + label.replace(/\s*\((male|female)\)/, '') + '.');
+  u.rate = 0.95;
+  var pick = matchVoice(label);
+  if (pick) u.voice = pick;
+  window.speechSynthesis.speak(u);
+}
+function matchVoice(label) {
+  if (!window.speechSynthesis) return null;
+  var voices = window.speechSynthesis.getVoices();
+  var code = label.split(' · ')[0].toLowerCase();
+  var langMap = { us: 'en', uk: 'en', de: 'de', fr: 'fr', es: 'es', it: 'it', nl: 'nl', ar: 'ar', ng: 'en', hi: 'hi', ja: 'ja', ko: 'ko', zh: 'zh' };
+  var lang = langMap[code];
+  var gender = /\(male\)/.test(label) ? 'male' : 'female';
+  if (lang) {
+    var byLang = voices.filter(function(v) { return v.lang.toLowerCase().indexOf(lang) === 0; });
+    if (byLang.length) {
+      var byGender = byLang.filter(function(v) { return v.name.toLowerCase().indexOf(gender) !== -1; });
+      return byGender[0] || byLang[0];
+    }
+  }
+  return voices[0] || null;
+}
+
+/* ── init ── */
+function init() {
+  renderConnectors();
+  renderFilters();
+  renderMessages();
+  renderSideSources();
+  renderStats();
+  renderAlerts();
+  bindWakeChips();
+  addLog('SYS', 'vigil online — 0 sources attached', 0, 'low');
+  addLog('SYS', 'scanline CRT theme active', 0, 'low');
+  addLog('INFO', 'dashboard ready. type "help" for commands.', 0, 'low');
+  showView('login');
+}
+init();
+</script>
+</body>
+</html>
+

@@ -1,0 +1,4 @@
+# Baileys WhatsApp session state (auth keys) — never commit.
+auth/
+*.log
+node_modules/

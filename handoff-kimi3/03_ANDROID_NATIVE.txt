@@ -1,0 +1,731 @@
+================================================================================
+VIGIL SOURCE EXPORT - 03_ANDROID_NATIVE.txt
+Generated 2026-08-07. No credentials included.
+================================================================================
+
+================================================================================
+FILE: vigil-app\android\app\build.gradle
+================================================================================
+plugins {
+    id "com.android.application"
+    id "kotlin-android"
+    // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
+    id "dev.flutter.flutter-gradle-plugin"
+}
+
+android {
+    namespace = "com.vigil.vigil_app"
+    compileSdk = flutter.compileSdkVersion
+    ndkVersion = flutter.ndkVersion
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_1_8
+        targetCompatibility = JavaVersion.VERSION_1_8
+    }
+
+    kotlinOptions {
+        jvmTarget = JavaVersion.VERSION_1_8
+    }
+
+    defaultConfig {
+        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
+        applicationId = "com.vigil.vigil_app"
+        // You can update the following values to match your application needs.
+        // For more information, see: https://flutter.dev/to/review-gradle-config.
+        minSdk = flutter.minSdkVersion
+        targetSdk = flutter.targetSdkVersion
+        versionCode = flutter.versionCode
+        versionName = flutter.versionName
+    }
+
+    buildTypes {
+        release {
+            // TODO: Add your own signing config for the release build.
+            // Signing with the debug keys for now, so `flutter run --release` works.
+            signingConfig = signingConfigs.debug
+        }
+    }
+}
+
+flutter {
+    source = "../.."
+}
+
+================================================================================
+FILE: vigil-app\android\build.gradle
+================================================================================
+allprojects {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+rootProject.buildDir = "../build"
+subprojects {
+    project.buildDir = "${rootProject.buildDir}/${project.name}"
+}
+subprojects {
+    project.evaluationDependsOn(":app")
+}
+
+tasks.register("clean", Delete) {
+    delete rootProject.buildDir
+}
+
+================================================================================
+FILE: vigil-app\android\settings.gradle
+================================================================================
+pluginManagement {
+    def flutterSdkPath = {
+        def properties = new Properties()
+        file("local.properties").withInputStream { properties.load(it) }
+        def flutterSdkPath = properties.getProperty("flutter.sdk")
+        assert flutterSdkPath != null, "flutter.sdk not set in local.properties"
+        return flutterSdkPath
+    }()
+
+    includeBuild("$flutterSdkPath/packages/flutter_tools/gradle")
+
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+plugins {
+    id "dev.flutter.flutter-plugin-loader" version "1.0.0"
+    id "com.android.application" version "8.1.0" apply false
+    id "org.jetbrains.kotlin.android" version "1.8.22" apply false
+}
+
+include ":app"
+
+================================================================================
+FILE: vigil-app\android\gradle.properties
+================================================================================
+org.gradle.jvmargs=-Xmx4G -XX:MaxMetaspaceSize=2G -XX:+HeapDumpOnOutOfMemoryError
+android.useAndroidX=true
+android.enableJetifier=true
+
+================================================================================
+FILE: vigil-app\android\gradle\wrapper\gradle-wrapper.properties
+================================================================================
+distributionBase=GRADLE_USER_HOME
+distributionPath=wrapper/dists
+zipStoreBase=GRADLE_USER_HOME
+zipStorePath=wrapper/dists
+distributionUrl=https\://services.gradle.org/distributions/gradle-8.3-all.zip
+
+================================================================================
+FILE: vigil-app\android\app\src\main\AndroidManifest.xml
+================================================================================
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <application
+        android:label="vigil_app"
+        android:name="${applicationName}"
+        android:icon="@mipmap/ic_launcher">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:taskAffinity=""
+            android:theme="@style/LaunchTheme"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
+            android:hardwareAccelerated="true"
+            android:windowSoftInputMode="adjustResize">
+            <!-- Specifies an Android theme to apply to this Activity as soon as
+                 the Android process has started. This theme is visible to the user
+                 while the Flutter UI initializes. After that, this theme continues
+                 to determine the Window background behind the Flutter UI. -->
+            <meta-data
+              android:name="io.flutter.embedding.android.NormalTheme"
+              android:resource="@style/NormalTheme"
+              />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+        <!-- Don't delete the meta-data below.
+             This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
+        <meta-data
+            android:name="flutterEmbedding"
+            android:value="2" />
+
+        <service
+            android:name=".VigilAccessibilityService"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+            android:label="VIGIL screen reader"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+        </service>
+    </application>
+    <!-- Required to query activities that can process text, see:
+         https://developer.android.com/training/package-visibility and
+         https://developer.android.com/reference/android/content/Intent#ACTION_PROCESS_TEXT.
+
+         In particular, this is used by the Flutter engine in io.flutter.plugin.text.ProcessTextPlugin. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.PROCESS_TEXT"/>
+            <data android:mimeType="text/plain"/>
+        </intent>
+    </queries>
+</manifest>
+
+================================================================================
+FILE: vigil-app\android\app\src\debug\AndroidManifest.xml
+================================================================================
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- The INTERNET permission is required for development. Specifically,
+         the Flutter tool needs it to communicate with the running application
+         to allow setting breakpoints, to provide hot reload, etc.
+    -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+</manifest>
+
+================================================================================
+FILE: vigil-app\android\app\src\profile\AndroidManifest.xml
+================================================================================
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- The INTERNET permission is required for development. Specifically,
+         the Flutter tool needs it to communicate with the running application
+         to allow setting breakpoints, to provide hot reload, etc.
+    -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+</manifest>
+
+================================================================================
+FILE: vigil-app\android\app\src\main\res\values\styles.xml
+================================================================================
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Theme applied to the Android Window while the process is starting when the OS's Dark Mode setting is off -->
+    <style name="LaunchTheme" parent="@android:style/Theme.Light.NoTitleBar">
+        <!-- Show a splash screen on the activity. Automatically removed when
+             the Flutter engine draws its first frame -->
+        <item name="android:windowBackground">@drawable/launch_background</item>
+    </style>
+    <!-- Theme applied to the Android Window as soon as the process has started.
+         This theme determines the color of the Android Window while your
+         Flutter UI initializes, as well as behind your Flutter UI while its
+         running.
+
+         This Theme is only used starting with V2 of Flutter's Android embedding. -->
+    <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">
+        <item name="android:windowBackground">?android:colorBackground</item>
+    </style>
+</resources>
+
+================================================================================
+FILE: vigil-app\android\app\src\main\res\values-night\styles.xml
+================================================================================
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Theme applied to the Android Window while the process is starting when the OS's Dark Mode setting is on -->
+    <style name="LaunchTheme" parent="@android:style/Theme.Black.NoTitleBar">
+        <!-- Show a splash screen on the activity. Automatically removed when
+             the Flutter engine draws its first frame -->
+        <item name="android:windowBackground">@drawable/launch_background</item>
+    </style>
+    <!-- Theme applied to the Android Window as soon as the process has started.
+         This theme determines the color of the Android Window while your
+         Flutter UI initializes, as well as behind your Flutter UI while its
+         running.
+
+         This Theme is only used starting with V2 of Flutter's Android embedding. -->
+    <style name="NormalTheme" parent="@android:style/Theme.Black.NoTitleBar">
+        <item name="android:windowBackground">?android:colorBackground</item>
+    </style>
+</resources>
+
+================================================================================
+FILE: vigil-app\android\app\src\main\res\drawable\launch_background.xml
+================================================================================
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Modify this file to customize your launch splash screen -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@android:color/white" />
+
+    <!-- You can insert your own image assets here -->
+    <!-- <item>
+        <bitmap
+            android:gravity="center"
+            android:src="@mipmap/launch_image" />
+    </item> -->
+</layer-list>
+
+================================================================================
+FILE: vigil-app\android\app\src\main\res\drawable-v21\launch_background.xml
+================================================================================
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Modify this file to customize your launch splash screen -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="?android:colorBackground" />
+
+    <!-- You can insert your own image assets here -->
+    <!-- <item>
+        <bitmap
+            android:gravity="center"
+            android:src="@mipmap/launch_image" />
+    </item> -->
+</layer-list>
+
+================================================================================
+FILE: vigil-app\android\app\src\main\kotlin\com\vigil\vigil_app\MainActivity.kt
+================================================================================
+package com.vigil.vigil_app
+
+import androidx.annotation.NonNull
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+
+class MainActivity : FlutterActivity() {
+    override fun configureFlutterEngine(@NonNull flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        // Register through the engine plugin registry: this constructs the
+        // FlutterPluginBinding for us (the brief's onAttachedToEngine(binaryMessenger)
+        // snippet does not type-check) and guarantees onDetachedFromEngine fires.
+        flutterEngine.plugins.add(VigilVoicePlugin())
+    }
+}
+
+================================================================================
+FILE: vigil-app\android\app\src\main\kotlin\com\vigil\vigil_app\VigilAccessibilityService.kt
+================================================================================
+package com.vigil.vigil_app
+
+import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.AccessibilityServiceInfo
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+
+/**
+ * Background accessibility bridge that records the most recent on-screen text.
+ *
+ * VigilVoicePlugin's `a11y_read` method returns the text this service captured
+ * from window/notification/text-change events. Reading works only while the
+ * user has enabled "VIGIL screen reader" in Android Settings > Accessibility.
+ * It is intentionally passive: it never performs actions, only reads nodes.
+ */
+class VigilAccessibilityService : AccessibilityService() {
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        serviceInfo = serviceInfo.apply {
+            eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
+                AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED or
+                AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED
+            feedbackType = AccessibilityServiceInfo.FEEDBACK_GENERIC
+            notificationTimeout = 200
+            flags = AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS
+        }
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent) {
+        val text = event.text?.firstOrNull()?.takeIf { it.isNotBlank() }?.toString()
+            ?: event.source?.let(::collectText)
+        if (!text.isNullOrBlank()) {
+            lastScreenText = text.take(MAX_TEXT_CHARS)
+        }
+    }
+
+    override fun onInterrupt() {}
+
+    private fun collectText(node: AccessibilityNodeInfo, depth: Int = 0): String {
+        if (depth > MAX_DEPTH) return ""
+        val sb = StringBuilder()
+        node.text?.toString()?.takeIf { it.isNotBlank() }?.let { sb.append(it).append(' ') }
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            sb.append(collectText(child, depth + 1))
+            child.recycle()
+        }
+        return sb.toString().trim()
+    }
+
+    companion object {
+        private const val MAX_TEXT_CHARS = 512
+        private const val MAX_DEPTH = 6
+
+        @Volatile
+        var lastScreenText: String? = null
+            private set
+    }
+}
+
+================================================================================
+FILE: vigil-app\android\app\src\main\kotlin\com\vigil\vigil_app\VigilVoicePlugin.kt
+================================================================================
+package com.vigil.vigil_app
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.media.AudioManager
+import android.net.Uri
+import android.os.BatteryManager
+import android.os.Bundle
+import android.provider.Settings
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import android.view.KeyEvent
+import androidx.annotation.NonNull
+import io.flutter.embedding.engine.plugins.FlutterPlugin
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
+import io.flutter.plugin.common.MethodChannel.Result
+import java.util.Locale
+import java.util.UUID
+
+/**
+ * Native TTS + wake word + voice command plugin.
+ *
+ * Serves MethodChannel("com.vigil/native"). TTS uses android.speech.tts.TextToSpeech;
+ * the wake/command listener uses android.speech.SpeechRecognizer and pushes raw
+ * transcripts to Dart as `wake_result` events. Barge-in uses the recognizer's
+ * onRmsChanged while TTS is speaking, gated like lib/services/barge_in_service.dart
+ * (user must be clearly louder than the TTS reference, sustained long enough).
+ */
+class VigilVoicePlugin :
+    FlutterPlugin,
+    MethodChannel.MethodCallHandler,
+    RecognitionListener {
+
+    private lateinit var tts: TextToSpeech
+    private lateinit var channel: MethodChannel
+    private var context: android.content.Context? = null
+    private var recognizer: SpeechRecognizer? = null
+    private var wakeEnabled = false
+
+    private var ttsReferenceRms = DEFAULT_TTS_REFERENCE_RMS
+    private var sustainedBargeInMs = 0L
+
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+
+    override fun onAttachedToEngine(@NonNull binding: FlutterPlugin.FlutterPluginBinding) {
+        context = binding.applicationContext
+        tts = TextToSpeech(binding.applicationContext) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                tts.language = Locale.US
+                tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) {}
+                    override fun onDone(utteranceId: String?) {
+                        emit("tts_done", mapOf("utteranceId" to utteranceId))
+                    }
+                    @Deprecated("Deprecated in Java")
+                    override fun onError(errorMessage: String) {
+                        emit("tts_error", mapOf("error" to errorMessage))
+                    }
+                    override fun onError(utteranceId: String?, errorCode: Int) {
+                        emit("tts_error", mapOf("utteranceId" to utteranceId, "code" to errorCode))
+                    }
+                })
+            }
+        }
+        channel = MethodChannel(binding.binaryMessenger, CHANNEL)
+        channel.setMethodCallHandler(this)
+    }
+
+    override fun onMethodCall(@NonNull call: MethodCall, @NonNull result: Result) {
+        when (call.method) {
+            "tts_speak" -> {
+                val text = call.argument<String>("text") ?: ""
+                if (text.isEmpty()) {
+                    result.success(false)
+                    return
+                }
+                tts.stop()
+                tts.speak(text, TextToSpeech.QUEUE_ADD, null, UUID.randomUUID().toString())
+                result.success(true)
+            }
+            "tts_stop" -> {
+                tts.stop()
+                result.success(true)
+            }
+            "tts_isSpeaking" -> result.success(tts.isSpeaking)
+            "tts_get_voices" -> {
+                val voices = tts.voices?.map { v ->
+                    mapOf(
+                        "name" to v.name,
+                        "locale" to v.locale.toLanguageTag(),
+                        "network" to v.isNetworkConnectionRequired
+                    )
+                }?.toList() ?: emptyList<Map<String, Any>>()
+                result.success(voices)
+            }
+            "tts_set_voice" -> {
+                val name = call.argument<String>("name")
+                if (name == null) {
+                    result.error("missing", "name argument required", null)
+                    return
+                }
+                var ok = false
+                val match = tts.voices?.firstOrNull { it.name == name }
+                if (match != null) {
+                    ok = tts.setVoice(match) == TextToSpeech.SUCCESS
+                } else {
+                    // Fall back to a locale match on the leading tag (e.g. "en-US").
+                    val tag = name.split(' ').first()
+                    try {
+                        val loc = Locale.forLanguageTag(tag)
+                        ok = tts.setLanguage(loc) == TextToSpeech.SUCCESS
+                    } catch (_: Exception) {
+                        ok = false
+                    }
+                }
+                result.success(ok)
+            }
+            "wake_start" -> {
+                if (call.argument<Boolean>("enabled") ?: true) {
+                    startWakeListener()
+                } else {
+                    stopWakeListener()
+                }
+                result.success(true)
+            }
+            "wake_enabled" -> result.success(wakeEnabled)
+            "set_barge_in_reference" -> {
+                ttsReferenceRms = call.argument<Double>("rms") ?: DEFAULT_TTS_REFERENCE_RMS
+                result.success(true)
+            }
+            "volume_duck", "volume_restore" -> {
+                val am = context?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                val direction = if (call.method == "volume_duck") {
+                    AudioManager.ADJUST_LOWER
+                } else {
+                    AudioManager.ADJUST_RAISE
+                }
+                am?.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, 0)
+                result.success(true)
+            }
+            "launch_app" -> {
+                val ctx = context
+                val pkg = call.argument<String>("package")
+                if (ctx == null || pkg.isNullOrEmpty()) {
+                    result.error("missing", "package argument required", null)
+                    return
+                }
+                val launch = try {
+                    ctx.packageManager.getLaunchIntentForPackage(pkg)
+                } catch (_: Exception) {
+                    null
+                }
+                if (launch != null) {
+                    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    ctx.startActivity(launch)
+                    result.success(true)
+                } else {
+                    result.error("package_not_found", "no launch intent for $pkg", null)
+                }
+            }
+            "open_setting" -> {
+                val ctx = context ?: run {
+                    result.success(false)
+                    return
+                }
+                val kind = call.argument<String>("kind")
+                val intent = when (kind) {
+                    "notification_access" ->
+                        Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                    "overlay" ->
+                        Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${ctx.packageName}"))
+                    "accessibility" ->
+                        Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                    "app" ->
+                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}"))
+                    else -> null
+                }
+                if (intent == null) {
+                    result.error("unknown_kind", "unknown settings kind: $kind", null)
+                    return
+                }
+                try {
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    ctx.startActivity(intent)
+                    result.success(true)
+                } catch (_: Exception) {
+                    result.error("open_failed", "failed to open settings for kind: $kind", null)
+                }
+            }
+            "media_play", "media_pause", "media_next" -> {
+                val ctx = context ?: run {
+                    result.success(false)
+                    return
+                }
+                val key = when (call.method) {
+                    "media_play" -> KeyEvent.KEYCODE_MEDIA_PLAY
+                    "media_pause" -> KeyEvent.KEYCODE_MEDIA_PAUSE
+                    else -> KeyEvent.KEYCODE_MEDIA_NEXT
+                }
+                // Best-effort transport control via media-button broadcast; the
+                // system routes it to the foreground media session/player.
+                ctx.sendBroadcast(
+                    Intent(Intent.ACTION_MEDIA_BUTTON).apply {
+                        putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(KeyEvent.ACTION_DOWN, key))
+                    }
+                )
+                ctx.sendBroadcast(
+                    Intent(Intent.ACTION_MEDIA_BUTTON).apply {
+                        putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(KeyEvent.ACTION_UP, key))
+                    }
+                )
+                result.success(true)
+            }
+            "clipboard_write" -> {
+                val ctx = context ?: run {
+                    result.success(false)
+                    return
+                }
+                val text = call.argument<String>("text")
+                if (text == null) {
+                    result.error("missing", "text argument required", null)
+                    return
+                }
+                val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                cm?.setPrimaryClip(ClipData.newPlainText("vigil", text))
+                result.success(true)
+            }
+            "clipboard_read" -> {
+                val ctx = context
+                val cm = ctx?.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                val text = cm?.primaryClip?.takeIf { it.itemCount > 0 }
+                    ?.getItemAt(0)?.coerceToText(ctx)
+                result.success(text)
+            }
+            "battery" -> {
+                val bm = context?.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
+                result.success(bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY))
+            }
+            "a11y_read" -> result.success(VigilAccessibilityService.lastScreenText)
+            else -> result.notImplemented()
+        }
+    }
+
+    private fun startWakeListener() {
+        val ctx = context ?: return
+        if (recognizer != null) return
+        val sr = SpeechRecognizer.createSpeechRecognizer(ctx)
+        sr.setRecognitionListener(this)
+        recognizer = sr
+        wakeEnabled = true
+        startRecognition()
+    }
+
+    private fun startRecognition() {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.US.toLanguageTag())
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+        }
+        try {
+            recognizer?.startListening(intent)
+        } catch (_: IllegalStateException) {
+            // SpeechRecognizer throws when restarted too quickly; retry shortly.
+            mainHandler.postDelayed({ startRecognition() }, RECOGNITION_RESTART_DELAY_MS)
+        }
+    }
+
+    private fun stopWakeListener() {
+        recognizer?.stopListening()
+        recognizer?.destroy()
+        recognizer = null
+        wakeEnabled = false
+        sustainedBargeInMs = 0L
+    }
+
+    private fun emit(method: String, arguments: Any?) {
+        try {
+            channel.invokeMethod(method, arguments)
+        } catch (_: IllegalStateException) {
+            // Channel already detached during engine teardown.
+        }
+    }
+
+    // --- RecognitionListener ---
+
+    override fun onReadyForSpeech(params: Bundle?) {}
+
+    override fun onBeginningOfSpeech() {}
+
+    override fun onRmsChanged(rms: Float) {
+        if (tts.isSpeaking) {
+            val threshold = ttsReferenceRms * BARGE_IN_RATIO
+            sustainedBargeInMs =
+                if (rms > threshold) sustainedBargeInMs + BARGE_IN_FRAME_MS else 0L
+            if (sustainedBargeInMs >= BARGE_IN_MIN_SUSTAINED_MS) {
+                sustainedBargeInMs = 0L
+                tts.stop()
+                emit("barge_in", mapOf("interrupted" to true))
+            }
+        } else {
+            sustainedBargeInMs = 0L
+        }
+    }
+
+    override fun onBufferReceived(buffer: ByteArray?) {}
+
+    override fun onEndOfSpeech() {}
+
+    override fun onError(error: Int) {
+        emit("wake_error", mapOf("code" to error))
+        if (wakeEnabled) startRecognition()
+    }
+
+    override fun onResults(results: Bundle?) {
+        bestTranscript(results)?.let { text ->
+            if (text.isNotEmpty()) {
+                emit("wake_result", mapOf("text" to text, "partial" to false))
+            }
+        }
+        if (wakeEnabled) startRecognition()
+    }
+
+    override fun onPartialResults(partialResults: Bundle?) {
+        bestTranscript(partialResults)?.let { text ->
+            if (text.isNotEmpty()) {
+                emit("wake_result", mapOf("text" to text, "partial" to true))
+            }
+        }
+    }
+
+    override fun onEvent(eventType: Int, params: Bundle?) {}
+
+    private fun bestTranscript(bundle: Bundle?): String? {
+        val list = bundle?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+        return list?.firstOrNull()
+    }
+
+    override fun onDetachedFromEngine(@NonNull binding: FlutterPlugin.FlutterPluginBinding) {
+        stopWakeListener()
+        channel.setMethodCallHandler(null)
+        tts.stop()
+        tts.shutdown()
+        context = null
+    }
+
+    companion object {
+        private const val CHANNEL = "com.vigil/native"
+        private const val BARGE_IN_RATIO = 3.0
+        private const val BARGE_IN_MIN_SUSTAINED_MS = 200L
+        private const val BARGE_IN_FRAME_MS = 50L
+        private const val DEFAULT_TTS_REFERENCE_RMS = 10.0
+        private const val RECOGNITION_RESTART_DELAY_MS = 250L
+    }
+}
+

@@ -1,0 +1,322 @@
+================================================================================
+VIGIL — HANDS-OFF BRIEF TO KIMI 3
+Make VIGIL production-ready / MVP standard. Analyze everything, then give code.
+================================================================================
+
+*** 2026-09-25 UPDATE: read 00B_HANDOFF_UPDATE_2026-09-25.txt right after this
+file. It carries the owner's operating instructions, his prompts this cycle,
+the work completed since, and a per-issue BUILT / NOT-BUILT audit of Section 6.
+Sections 01–06 below are SOURCE SNAPSHOTS from 2026-08-07 — the live source
+has diverged; trust the real files over the snapshots. ***
+
+TO: Kimi 3 (kimi.com)
+FROM: The human owner + the coding agent that built the current state
+DATE: 2026-08-07
+STATUS OF THIS PACKAGE: Full source export (frontend + backend + reference HTML),
+WITHOUT any credentials. Do not expect secrets; read the "Credentials" section.
+
+--------------------------------------------------------------------------------
+0. YOUR MISSION
+--------------------------------------------------------------------------------
+1. Analyze the ENTIRE codebase in this package (Flutter Android app, FastAPI
+   backend, Chrome extension, web dashboard, Monad contracts, and the reference
+   HTML) and bring it to a standard that is PRODUCTION-WORTHY / MVP.
+
+2. PRESERVE — do not regress:
+   a. Every functionality shown in ui-templates/vigil-terminal-app.html
+      (Dashboard, Connectors + connect wizard, Alerts + new/advanced/simulate,
+      Messages classified 0-10, Voice engine + wake word + commands, Settings
+      with monitoring/server/capabilities). The Flutter app is a pixel-parity
+      port of that HTML.
+   b. The 12 Android phone capabilities (see section 3) and their permission
+      wiring.
+   c. The core VIGIL idea: "never miss what matters" — watch many sources,
+      classify importance, alert by voice, auto-reply, remember on-chain.
+
+3. DELIVERABLES (all code, please — full files or exact patches):
+   a. Production/MVP-grade code for everything broken, half-built, or fake
+      (detailed list in section 6).
+   b. A prioritized roadmap (what to fix first for a demo / first real users).
+   c. GUARDRAIL PROMPTS + REVIEW TECHNIQUES the owner can give their coding
+      agent so future work executes well and does NOT bloat: definition-of-done,
+      acceptance criteria per feature, code-review checklist, refactoring
+      boundaries, how to avoid the AI mistakes already made (section 6D).
+   d. Concrete, runnable code — not just advice.
+
+--------------------------------------------------------------------------------
+1. WHAT VIGIL IS
+--------------------------------------------------------------------------------
+Multi-platform message monitor: watches Telegram / WhatsApp / Gmail / Discord /
+Twitter(X) / Facebook / RSS, classifies message importance 0-10, and alerts via
+TTS voice, push notifications, and an on-chain Memory Vault on Monad. Android
+app adds voice-first control (wake word, voice commands, barge-in, screen/clip-
+board reading, media control, app launcher, auto-reply ambitions).
+
+Sub-systems:
+- Flutter Android app  (Hackathon/vigil-app) — the "terminal" UI, voice engine.
+- FastAPI backend      (Hackathon/backend) — sources, classification, TTS, vault.
+- Web dashboard        (Hackathon/index.html + script.js + styles.css) — old UI.
+- Chrome extension     (Hackathon/extension) — WhatsApp DOM monitor (MV3).
+- Monad contracts      (Hackathon/contracts) — AlertAttestation/MemoryVault.
+- Reference UI         (ui-templates/vigil-terminal-app.html) — the design+behavior
+                        spec the Flutter app must match.
+
+--------------------------------------------------------------------------------
+2. ARCHITECTURE
+--------------------------------------------------------------------------------
+Frontend (Flutter):
+  lib/main.dart                      entry; resolves live vs mock client
+  lib/state/app_state.dart           ChangeNotifier: messages/alerts/connectors/
+                                     feed, live subscription, voice commands,
+                                     speak + announce, alert CRUD, connectors
+  lib/state/settings_store.dart      persisted base URL + live preference
+  lib/api/api_client.dart            ApiClient + LiveApiClient (REST + WS /ws)
+  lib/api/mock_api_client.dart       demo data used in mock mode + tests
+  lib/models/models.dart             Message (score/badge), Alert (kind/type/
+                                     fired/cycles), Connector, FeedItem
+  lib/screens/*.dart                 shell, login, dashboard, connectors, alerts,
+                                     messages, voice, settings, capabilities
+                                     (capabilities screen is now DEAD — see 6D)
+  lib/theme/*                        app_theme (palette), terminal_widgets
+                                     (TermButton/TermPanel/etc), connector_brand
+                                     (real FontAwesome brand icons)
+  lib/services/*                     tts_service (MethodChannel com.vigil/native),
+                                     wake_word_service, voice_service,
+                                     voice_command_service, barge_in_service,
+                                     native_event_bus, notification_service,
+                                     notification_speak_service, reply_service,
+                                     assistant_services, feed_client,
+                                     auth_service, permission_settings_service
+  android/.../VigilVoicePlugin.kt    the ONE native plugin: TTS (+voices),
+                                     speech recognizer (wake/barge-in),
+                                     open_setting, launch_app, media keys,
+                                     clipboard, battery, a11y read
+  android/.../VigilAccessibilityService.kt  screen reader (static lastScreenText)
+
+Backend (FastAPI, SQLite, Celery):
+  backend/main.py, config.py (env-driven), database.py, models.py, schemas.py,
+  routers/ (auth, messages, alerts, dashboard, groups, rules, sources, targets,
+  vault, chat, config_api, expected_messages, public, webhooks),
+  watchers/ (telegram, gmail, discord, jina, twitter, whatsapp),
+  classifier/ (rules + llm_scorer via OpenRouter/Groq),
+  dispatcher/ (email, telegram), tts.py (edge-tts), websocket_manager.py,
+  celery_app.py + tasks.py, merkle.py + onchain.py + abi.py (Monad vault),
+  jina_service.py, middleware.py
+  templates/ (server-rendered dashboard HTML)
+
+Contracts:
+  contracts/AlertAttestation.sol     Merkle-root commit + verify inclusion
+  deploy-testnet.json / deploy-mainnet.json, foundry.toml, hardhat.config.js
+
+--------------------------------------------------------------------------------
+3. THE 12 ANDROID CAPABILITIES (the "a12" the owner keeps referencing)
+--------------------------------------------------------------------------------
+These are listed in the app's Settings > CAPABILITIES panel (lib/screens/
+settings_screen.dart `_caps`):
+  1. Wake word             — voice-triggered commands
+  2. Voice commands        — hands-free control
+  3. Text-to-speech        — alerts read aloud
+  4. Barge-in              — interrupt while speaking
+  5. Notification speak    — alerts + inline reply
+  6. Locked-screen replies — answer without unlocking
+  7. Media control         — play / pause / next
+  8. Music by voice        — play a song by name
+  9. App launcher          — open any app
+ 10. Accessibility read    — read the screen
+ 11. Device status         — battery & health
+ 12. Clipboard             — copy / read text
+
+REALITY CHECK (which are ACTUALLY wired vs cosmetic):
+  - TTS (3), Voice commands (2), Barge-in (4), App launcher (9),
+    Accessibility read (10), Device status (11), Clipboard (12), Media control (7)
+    -> wired in VigilVoicePlugin.kt. barge-in runs only while the recognizer is
+       listening. a11y_read needs VigilAccessibilityService enabled.
+  - Wake word (1)          -> NOT a real keyword spotter. It is continuous
+       SpeechRecognizer; ANY speech routes to handleVoiceCommand. Honest label
+       needed OR implement on-device keyword detection (e.g. porcupine/picovoice).
+  - Notification speak (5) -> permission row opens Settings, but there is NO
+       NotificationListenerService anywhere in Android code (manifest has the
+       BIND_NOTIFICATION_LISTENER_SERVICE permission but no <service>). Reading
+       WhatsApp/Gmail/Telegram notifications is NOT implemented.
+  - Locked-screen replies (6) / Music by voice (8) / Auto-reply -> UI only.
+     No real implementation.
+
+PERMISSION MAPPING (used by the in-app permission screen):
+  Microphone          <- Wake word, Voice commands, Barge-in, Music by voice
+  Notifications       <- Alert notifications
+  Notification access <- Notification speak, Locked-screen replies, clipboard
+  Display over apps   <- Auto-reply quick-reply buttons over WhatsApp
+  Accessibility       <- Accessibility read, clipboard read
+  No permission: TTS, media control, app launcher, device status/battery.
+  Mechanism: Microphone + Notifications use permission_handler system dialogs.
+  The other three deep-link to Android Settings via native `open_setting`
+  (kind: notification_access / overlay / accessibility / app).
+
+--------------------------------------------------------------------------------
+4. VERIFIED CURRENT STATE (do not assume more than this)
+--------------------------------------------------------------------------------
+- flutter analyze -> 0 issues.
+- flutter test   -> 84/84 pass (widget + unit + service + state tests).
+- Release APK exists on disk but is STALE (built before the latest Kotlin fixes
+  in section 6A). The app has NOT been verified on a device with the new code.
+- Backend pytest suite exists (Hackathon/tests/test_*.py); its pass status on
+  the current code was not re-verified by the agent before hand-off.
+- Live (backend) mode is NOT end-to-end verified from the Android app; only
+  mock mode and unit-level LiveApiClient tests exist.
+
+--------------------------------------------------------------------------------
+5. HOW TO RUN / ENVIRONMENT (for reproducing fixes)
+--------------------------------------------------------------------------------
+Flutter app:
+  Flutter 3.24.3 stable, Dart 3.5.3, JDK 17, Gradle 8.3, Android Build-Tools
+  33.0.1. IMPORTANT: font_awesome_flutter must stay 10.7.0 on this Flutter
+  version (10.8+/10.9 require Flutter >=3.27 APIs Color.withValues/Color.a).
+  Build:  flutter pub get && flutter analyze && flutter test
+          flutter build apk --release
+  Native plugin: MethodChannel "com.vigil/native".
+Backend:
+  Python 3.14 (pytest 9), FastAPI + uvicorn on :8002, WebSocket :8765,
+  SQLite (message_monitor.db). Env via .env (NOT included — see Credentials).
+  Run: python -m backend.main  (or uvicorn backend.main:app --port 8002)
+
+--------------------------------------------------------------------------------
+6. ISSUES, BUGS, CHALLENGES, AI MISTAKES, AI BLOAT — the important part
+--------------------------------------------------------------------------------
+6A. BUILD / RUNTIME BUGS ALREADY FIXED THIS CYCLE (verify they stay fixed)
+  1. font_awesome_flutter 10.9.0 broke compilation on Flutter 3.24
+     (Color.withValues / Color.a missing) -> pinned 10.7.0 exactly.
+  2. Kotlin duplicate "open_setting" branch in VigilVoicePlugin.kt `when`
+     (two identical conditions) -> compile error -> removed the duplicate.
+  3. Kotlin name.split(' ').first -> must be .first() (function, not property).
+  4. `const TextStyle(fontFamily: AppTheme.mono)` was illegal: AppTheme.mono/
+     sans are RUNTIME google_fonts family strings ('IBMPlexMono_w400'), not
+     const. Removed invalid `const` across 6 files. Do NOT reintroduce const
+     around AppTheme.mono/sans. FontAwesomeIcons.* ARE const (fine to keep const).
+  5. AppState mutators crashed with UnmodifiableListMixin.insert: MockApiClient
+     returns `const [...]` lists (immutable). Fixed by copy-before-mutate in
+     addAlert/toggleAlert/deleteAlert/fireAlert/acknowledgeAlert and live
+     message insert. Design smell: AppState should own mutable copies.
+  6. TermButton (InkWell) threw "No Material widget found" when screens mount
+     standalone (ConnectorsScreen/Dashboard etc. return bare ListView, no
+     Scaffold). Fixed by wrapping in Material(type: transparency).
+  7. alerts_screen._connectorFor compared Alert.id (int?) to Connector.id
+     (String) -> fixed to compare platform.
+
+6B. FUNCTIONAL GAPS — features that LOOK implemented but are NOT real
+  1. NOTIFICATION SPEAK / reading incoming messages: no NotificationListenerService
+     exists. The "Notification access" row in the permission screen opens Settings
+     but the app never receives notifications. Either implement a real
+     NotificationListenerService (read text, speak, allow inline reply) or
+     honestly remove/relabel the capability.
+  2. AUTO-REPLY: Settings has an "Auto-reply" toggle; no reply is ever sent to
+     Telegram/Gmail/WhatsApp from the app. reply_service.dart exists — audit and
+     finish it, or gate the toggle to "coming soon".
+  3. WAKE WORD: continuous recognition, no keyword spot. Every utterance is
+     parsed as a command. Decide: implement on-device wake-word (e.g. Picovoice
+     Porcupine) OR relabel as "continuous voice mode".
+  4. DISPLAY-OVER-APPS auto-reply overlay (quick-reply buttons over WhatsApp):
+     the permission screen claims it, but there is no overlay UI.
+  5. LOCKED-SCREEN REPLIES, MUSIC BY VOICE: listed as capabilities, no backend.
+  6. tts_get_voices can return empty before TextToSpeech init completes; the UI
+     falls back to a hardcoded 33-voice list. Make voice loading async-aware and
+     cache real device voices.
+  7. No "open app settings" fallback when Microphone/Notifications are DENIED
+     (permission_handler dialog only). Add a deep link to the app details page.
+
+6C. BACKEND CHALLENGES / RISKS
+  1. Auth: default password "vigil"; jwt_secret_key may be empty/weak; config.py
+     logs a warning if <32 bytes but does not fail. Production needs:
+     require strong env overrides, refuse default password, 32+ byte JWT secret.
+  2. Monad vault: contract deployed on TESTNET only; deploy-mainnet.json exists
+     but mainnet deploy needs funded wallet; network is hardcoded (README says
+     "backend hardcoded to testnet; need runtime network selector").
+  3. Gmail OAuth + Discord bot token not provisioned (need owner credentials).
+  4. WhatsApp = Chrome extension only; DOM data-testid selectors may be stale.
+  5. WS URLs hardcoded (extension background.js, old web dashboard) to
+     localhost:8002 -> must be configurable per deployment.
+  6. HTTPS/TLS needed for MetaMask wallet auth in production (fly.toml present).
+  7. Celery (celery_app.py/tasks.py), merkle/onchain/abi, and the Memory Vault
+     flow are not verified end-to-end by the agent.
+  8. Backend schema vs Flutter LiveApiClient contract: possible drift. Must
+     align: GET/POST /api/messages, /api/alerts, /api/connectors,
+     /api/dashboard/stats, WS /ws message shape (source/group_name/sender/text/
+     timestamp/score + badge). Verify by running both against each other.
+
+6D. AI MISTAKES / AI BLOAT (behaviors that caused churn — review for these)
+  1. PARALLEL AGENT WRITES created duplicate code and inconsistent edits to the
+     same shared files (the Kotlin open_setting duplication above; several
+     agents touching lib/theme/terminal_widgets.dart at once). Lesson: never let
+     parallel edits touch shared files without a serial merge + full analyze.
+  2. DEMO DATA vs REALITY: mock_api_client.dart was expanded to 7 scored
+     messages / 9 connectors / 3 connected purely so widget tests match the
+     HTML. It is placeholder. Live mode must be tested against the real backend,
+     not assumed to work because mock tests pass.
+  3. DEAD CODE: capabilities_screen.dart + capabilities_screen_test.dart exist
+     but the screen is no longer reachable (Capabilities tab was removed from the
+     shell and folded into Settings). Delete or repurpose. The shell still has
+     settings/voice/etc. tests that previously referenced Capabilities — clean up.
+  4. OVERLAPPING SERVICES: lib/services has many near-duplicate concerns:
+     voice_service.dart, voice_command_service.dart, assistant_services.dart,
+     feed_client.dart, notification_service.dart, notification_speak_service.dart,
+     wake_word_service.dart. Audit for duplication and dead code; consolidate
+     with clear responsibilities. The agent that ported the HTML did not verify
+     all of these are used.
+  5. HARDCODED DEMO STRINGS in the UI that are NOT backend-driven: dashboard
+     "LAST COMMAND: check sales group --today", static "messages / hr",
+     "high importance" stats. These match the HTML but fake live data. Decide:
+     wire to real stats or keep as static placeholders clearly labelled.
+  6. const misuse as a pattern (agents aggressively `const`-ified everything;
+     several consts were invalid because of runtime getters). Review lints:
+     prefer_const_constructors can mislead; keep analyzer at 0 but don't fight
+     the linter with wrong consts.
+  7. No CI. No reproducible lint/test gate beyond local commands. Add CI that
+     runs flutter analyze + flutter test + backend pytest.
+
+6E. PRODUCTION / MVP CHECKLIST FOR KIMI 3 (deliver code for each)
+  [ ] Rebuild release APK and confirm it installs + runs (uninstall old debug
+      APK first: signature conflict).
+  [ ] Implement OR honestly disable NotificationListenerService capability.
+  [ ] Implement OR gate Auto-reply; wire reply_service to a real channel.
+  [ ] Decide wake-word approach (on-device keyword vs continuous mode label).
+  [ ] Verify live mode against running backend; align schemas both ways.
+  [ ] Harden backend config (no default password, strong JWT, .env.example).
+  [ ] Remove dead capabilities_screen; dedupe/consolidate services.
+  [ ] Add CI pipeline + .gitignore hygiene.
+  [ ] Make WS/base-URL configurable in extension + web dashboard.
+  [ ] Audit all 12 capabilities: what is honest, what must ship for MVP.
+  [ ] Keep the terminal HTML pixel-parity; do not change visual language
+      without the owner's sign-off.
+
+--------------------------------------------------------------------------------
+7. CREDENTIALS / SECRETS (IMPORTANT)
+--------------------------------------------------------------------------------
+- This export intentionally CONTAINS NO SECRETS. The backend .env was excluded.
+- Backend secrets are env vars only (see backend/config.py for the full list):
+  telegram_bot_token, gmail_oauth_*, groq_api_key, openrouter_api_key,
+  monad rpc/contract/wallet_private_key, auth_password, jina_api_key,
+  serper_api_key, google/github oauth, jwt_secret_key, smtp_*.
+- hardhat.config.js reads PRIVATE_KEY from env. deploy-*.json contain only
+  public addresses + tx hashes (safe).
+- The Flutter mock data contains PLACEHOLDER bot tokens/IDs only — not real.
+- Owner must generate real keys and supply via .env; do not hardcode.
+
+--------------------------------------------------------------------------------
+8. WHAT THE OWNER NEEDS FROM YOU, KIMI 3 (restated)
+--------------------------------------------------------------------------------
+1. Full production/MVP-grade CODE for all of section 6 (gaps + fixes), matching
+   the Flutter 3.24 + FastAPI stack above.
+2. Guardrail PROMPTS + review/acceptance techniques the owner's agent must
+   follow (definition-of-done, code-review checklist, refactor boundaries,
+   parallel-edit rules, test-first habits) so future work does NOT bloat.
+3. A prioritized, time-boxed roadmap to a shippable MVP (demo → first users).
+
+You are working from the full source in the sibling .txt files:
+  01_VIGIL_TERMINAL_HTML_REFERENCE.txt  (the spec the app must match)
+  02_FLUTTER_APP.txt                    (lib/ + pubspec + tests)
+  03_ANDROID_NATIVE.txt                 (Kotlin + manifest + gradle)
+  04_BACKEND.txt                        (FastAPI + watchers + tests)
+  05_WEB_EXTENSION_CONTRACTS.txt        (web dashboard + chrome ext + solidity)
+  06_DOCS_AND_CONTEXT.txt               (README, DESIGN, Dockerfile, fly, env ref)
+================================================================================
+END OF BRIEF
+================================================================================

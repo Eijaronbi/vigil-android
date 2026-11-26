@@ -1,0 +1,286 @@
+VIGIL - STATUS / PROTOTYPE REPORT
+Date: 2026-11-03
+Repo: C:\Users\HP\Documents\OPENCODE\VIGIL\Hackathon
+App: vigil-app (Flutter + Kotlin Android)
+Device used for testing: Xiaomi 2409BRN2CA, Android 14 (API 34), adb YTE675F695RCAU4H
+
+Everything under "VERIFIED" was actually executed on this machine.
+Everything under "NOT VERIFIED" was NOT executed and must not be claimed.
+
+=====================================================================
+1. WHAT NOW WORKS THAT DID NOT WORK BEFORE
+=====================================================================
+
+A. VOICE / MICROPHONE  (the reported bug: "mic: error_busy (permanent)")
+   Root cause was taken from logcat on the physical phone, not guessed:
+   speech_to_text 6.6.2 marks EVERY error "permanent: true" - including
+   Android's ERROR_RECOGNIZER_BUSY, which is transient. Our wrapper trusted
+   that flag, so one busy answer killed the mic for good.
+
+   Was broken                                  Now
+   -----------------------------------------   ----------------------------------------
+   error_busy killed the mic permanently       error_busy is transient: retries after a
+                                                2 s gap, message "microphone busy -
+                                                retrying", no bogus "(permanent)"
+   mic re-armed every 250 ms -> logcat spam    exponential backoff 250 ms -> 4 s cap,
+   "startListening ... capacity is full"      single-flight guard, no overlapping listen()
+   native always-listen asked for en-NG,       Kotlin falls back en-NG -> en-US -> device
+   pack missing -> error 12 -> 150 ms loop     default, then stops instead of spinning
+   native + manual mic both held the mic       mutually exclusive: tapping the mic pauses
+                                                native, releasing resumes always-listen
+   Always-listen toggle always showed OFF      UI reads the real native state on open
+   a missing on-device language pack killed    automatic fallback to network recognition
+   STT for good
+   every plugin error was labelled             only genuinely permanent errors are;
+   "(permanent)"                               busy/no-match/timeout/network retry
+   no regression coverage of any of this       6 new Dart regression tests
+
+B. BACKEND / AI
+   Was broken                                  Now
+   -----------------------------------------   ----------------------------------------
+   every LLM call failed (GMI 402 no balance,  provider chain is Groq-first with real
+   OpenRouter 401, Groq model 404)             failover; Groq model qwen/qwen3.8-27b
+                                                (verified for chat AND JSON output)
+   /api/chat/query answered                    /api/chat/query returns a real AI answer
+   "AI service unavailable"                    built from the live message context
+   reasoning models could answer 200 with      empty completions are treated as provider
+   empty content -> bogus answer               failures and fail over instead
+   provider failures were invisible            logged under logger "vigil.llm"
+                                                (name + status code, never the key)
+   CORS ignored CORS_ORIGINS                   CORS_ORIGINS is honoured, built-in
+                                                defaults only as fallback
+   /api/health reported a hardcoded            reports the real engine (sqlite/postgres)
+   "database": "sqlite"
+   per-user Telegram watcher showed the        reports the real bot username
+   placeholder "user_1"
+   the env bot token and the admin's own       one getUpdates poller per token (Telegram
+   token polled the SAME bot -> 409 Conflict   kills the second one, which silently
+   "terminated by other getUpdates request"    stopped message delivery)
+   the backend default admin password was      AUTH_PASSWORD set in .env (never printed);
+   the unsafe literal "vigil"                  startup refuses unsafe defaults in production
+   pytest wiped the live demo database         tests use a throwaway SQLite file; live DB
+   (drop_all on the configured engine)         verified intact afterwards (24 msgs, 1 user)
+   ruff reported 20 findings                   ruff check backend tests -> All checks passed
+
+C. ANDROID APP
+   Was broken                                  Now
+   -----------------------------------------   ----------------------------------------
+   the app could not talk to ANY http backend  network_security_config.xml: cleartext is
+   on Android 9+ (no cleartext allowance)      refused everywhere except localhost /
+                                                127.0.0.1 / 10.0.2.2 / the demo LAN IP
+   the APK contained the hardcoded password     one-tap sign-in uses the admin password
+   "vigil" for the FREE ACCESS button          the server was started with, stored locally
+                                                after a successful login
+   the launcher showed "vigil_app"             app label is "Vigil"
+   registry promised device.media.previous     implemented end to end: VigilMedia.prev,
+                                                plugin case media_previous, Dart
+                                                MediaControllerService.previous()
+   "forward song the 2nd minute" was not      ordinal minutes ("the 2nd minute", "the 3rd
+   understood (no ordinals, and the seek       minute") and clock positions seek to that
+   gate demanded "to/at/from")                 position; phone speech recognition often
+                                                spells the ordinal out ("the second
+                                                minute"), which now works too;
+                                                "skip forward 30 seconds" and
+                                                "go back 10 seconds" now MOVE the
+                                                playhead (the native side knows the real
+                                                position), and "skip this track" still
+                                                changes the track
+   IBM Plex fonts were downloaded over HTTPS   IBM Plex Mono/Sans are bundled as assets:
+   on first launch (fails offline, and made    no network fetch, deterministic first frame,
+   the test suite flaky)                       no unhandled async font error
+   the cached accessibility screen text        cache is cleared when the service is torn down
+   survived service teardown
+
+D. TESTS
+   Flutter : 185/185 -> 209/209 passing (2 login-screen + 9 seek-phrasing +
+             10 adapter-failure + 2 launcher/media-routing tests)
+   Backend : 149/149 -> 154/154 passing (5 Telegram poll-plan tests)
+   Analyze : clean, no issues
+   Ruff    : clean
+
+E. ANDROID CAPABILITY AUDIT (all 15 groups, 2026-11-03)
+   Every group was traced end to end: native handler -> Dart adapter ->
+   voice intent -> executor -> spoken confirmation.
+
+   Group                        Was broken                     Now
+   ---------------------------  -----------------------------  -----------------------------
+   TTS                          -                             OK
+   STT / microphone              -                             OK (busy + locale fix)
+   wake word / barge-in          -                             OK
+   volume                        -                             OK
+   local music                   -                             OK (+ seek, ordinals)
+   media session                 media_previous had NO voice    "previous song" now drives
+                                intent at all                 the audible player
+   torch                         -                             OK
+   calls                         the recorder was created per   ONE shared handler: the
+                                call, so it could never be     recorder really stops and
+                                stopped (mic left open, WAV    returns its path
+                                grew forever)
+                                tm.callState / AudioRecord     permission-checked, so no
+                                could throw SecurityException  unhandled native error
+   clipboard                     write reported success even   reports the real result;
+                                with no clipboard service      read can no longer throw
+   battery                       -                             OK
+   launcher                      a substring match scored       exact name wins, Dice
+                                0.9 - ABOVE every exact match  >= 0.82 next, a tie asks
+                                ("youtube" -> YouTube Music)   "Which one?" instead of
+                                                           opening the wrong app
+   settings deep-links           "microphone" and              both kinds now open the
+                                "notifications" were          right settings page
+                                unsupported (unknown_kind)
+   notification listener         -                             OK (own notifications skipped)
+   reply                         -                             OK
+   foreground service            a null launch intent would   null-safe; the service can
+                                NPE and kill the process      no longer die before
+                                                           startForeground()
+   Also: MediaStore scan capped at 500 tracks; the unused sensitive
+   ANSWER_PHONE_CALLS / MANAGE_OWN_CALLS permissions were removed from the
+   manifest (Play Store policy); every Dart adapter now swallows native
+   PlatformException instead of aborting the voice command.
+
+   STILL NOT BUILT (declared, no handler): contact.search / contact.call
+   (READ_CONTACTS is not even declared - the group is honestly `not_built`).
+
+=====================================================================
+2. WHAT IS ACHIEVED AND VERIFIED
+=====================================================================
+
+APP / BUILD
+- Release APK: vigil-app/build/app/outputs/flutter-apk/app-release.apk
+  Size    : 87,687,251 bytes (83.6 MB)
+  Built  : 2026-11-03 06:09
+  SHA256 : B033270B11BAF3890C0ADCACF0E7A7CECDB9321B83D90DBEF18A46966A55A037
+  Signing: release key CN=VIGIL (cert SHA-256 969f7de7...dce8) - verified with apksigner
+- APK content verified with aapt: application-label "Vigil",
+  android:networkSecurityConfig -> @xml/network_security_config, IBM Plex fonts
+  packaged. The new code was verified inside the shipped binary: "ambiguous",
+  "Which one?", "I could not read the call state" and "Previous track." in
+  libapp.so; "attach", "ambiguous", "unknown", "not_found" in classes.dex.
+- Release signing values live only in the root .env (VIGIL_KEYSTORE_PATH,
+  VIGIL_KEY_ALIAS, VIGIL_KEYSTORE_PASSWORD, VIGIL_KEY_PASSWORD). Never printed.
+
+WEB DASHBOARD (demo page, served at http://127.0.0.1:8002/)
+- Verified in a real browser: page renders, zero console errors, no failed
+  requests.
+- Two console errors were removed: Google Identity Services was loaded even
+  with no OAuth client id configured ("Missing required parameter:
+  client_id") - it is now loaded on demand only when a client id exists; and
+  the favicon 404 - the icon is now an inline SVG.
+- The dashboard's admin login path was exercised end to end (wrong password ->
+  the API returns 401 and the page shows the error banner; no token stored).
+
+BACKEND (live, on 127.0.0.1:8002, ONE instance, pid checked)
+- /healthz 200, /readyz 200, /api/ping 200
+- /api/health 200 (real engine + 1 active telegram bot)
+- no "terminated by other getUpdates request" (409) in the log since restart
+- POST /api/auth/admin-login 200 (token returned, never logged)
+- GET  /api/sources, /api/messages, /api/dashboard/stats -> 200
+- POST /api/chat/query -> 200 with a real answer written from the live messages
+- Tests: pytest -q -> 154 passed; ruff -> All checks passed; python -m compileall clean
+- Windows trap (hit and fixed during this session): uvicorn sets SO_REUSEADDR,
+  so a SECOND uvicorn can hijack port 8002 instead of failing to bind - both
+  then poll the same Telegram token and the 409s come back. Always check the
+  process list before starting.
+
+FEATURES THAT WERE ALREADY DONE AND RE-VERIFIED
+- Music control: play/pause/stop/next/previous/seek/what's playing.
+- Screen OCR -> clipboard: AccessibilityService.takeScreenshot (API 30+) + bundled
+  on-device ML Kit text recognition. Explicit voice trigger only, single-flight guard,
+  15 s timeout, 20,000-char cap, no upload, no disk write, screen text never spoken
+  aloud and never logged.
+- Connector states are truthful (Telegram connected, the rest show their real state).
+- Per-user credentials and per-user watchers (AGENTS.md architecture rules kept).
+
+=====================================================================
+3. WHAT IS NOT WORKING / NOT VERIFIED (do not claim these)
+=====================================================================
+
+BLOCKED ON THE USER
+- GMI provider: HTTP 402 "Insufficient balance" -> needs a top-up.
+- OpenRouter provider: HTTP 401 "User not found" -> needs a valid key.
+  Groq is therefore the only working provider today; the chain fails over to it.
+- Postgres / Alembic / RLS: no Docker or Postgres on this machine, so the
+  production schema and row-level security are still unverified locally.
+
+BLOCKED ON HARDWARE
+- The physical phone was NOT attached during the last session, so the mic fix,
+  the OCR clipboard command and always-listen have NOT been re-tested on
+  device since the code changed. The fixes are covered by unit tests only.
+- Xiaomi / HyperOS blocks adb input injection and runtime-permission grants, so
+  permission dialogs and taps need a human on the phone.
+
+NOT BUILT
+- In-app approval UI for connector actions (backend approvals exist, no screen).
+- generic_http endpoint editor (backend supports declared endpoints, app has no UI).
+- Live n8n / OpenClaw / GitHub / OpenAI calls: covered by mocked HTTP tests only.
+- Contact search / contact call: no native handler, no READ_CONTACTS permission.
+  The registry already marks this group `not_built`; the app never claims it.
+- Celery workers: `celery` is in requirements.txt but there is no
+  `backend/workers` package, so the worker command in BACKEND.md cannot run.
+  The in-process loop is used instead.
+- docker-compose.yml does not exist; BACKEND.md section 8 now says so and
+  points at docs/production/13-BACKEND-RUNBOOK.md, which only lists commands
+  that work against the code that exists.
+
+BACKEND RUNBOOK
+- docs/production/13-BACKEND-RUNBOOK.md (new): copy-paste steps that were
+  checked against the code - venv, deps, .env, uvicorn, health checks, admin
+  login, Postgres + `alembic upgrade head`, the production configuration gate
+  (AUTH_PASSWORD/JWT_SECRET_KEY/DATABASE_URL/CORS_ORIGINS/SECRETS_KEK), systemd
+  unit, nginx + TLS, Fly.io, and the adb reverse recipe for the phone.
+- .env.example fixed: it shipped AUTH_PASSWORD=vigil (the value the production
+  gate rejects) and GROQ_MODEL=llama-3.3-70b-versatile (a model that 404s on
+  this account). It now ships an empty AUTH_PASSWORD with generation
+  instructions and the verified model qwen/qwen3.8-27b.
+
+=====================================================================
+4. HOW TO VERIFY / RUN (demo recipe)
+=====================================================================
+
+FULL RUNBOOK: docs/production/13-BACKEND-RUNBOOK.md
+  (venv, deps, .env, Postgres + alembic, production config gate, systemd,
+   nginx TLS, Fly.io, adb reverse, troubleshooting)
+
+1. Backend:
+     cd C:\Users\HP\Documents\OPENCODE\VIGIL\Hackathon
+     python -m uvicorn backend.main:app --host 127.0.0.1 --port 8002
+   (only ONE instance may run; a stale instance on 8002 silently serves old code
+   and makes Telegram report "terminated by other getUpdates request")
+   On Windows a second uvicorn can HIJACK the port instead of failing to
+   bind, so check first:
+     Get-CimInstance Win32_Process | ? { $_.Name -eq 'python.exe' -and $_.CommandLine -like '*uvicorn*' }
+   Health: /healthz /readyz /api/health /api/ping -> all 200
+2. Phone: plug in USB, enable USB debugging, then
+     adb install -r vigil-app\build\app\outputs\flutter-apk\app-release.apk
+     adb reverse tcp:8002 tcp:8002
+   In the app's login screen set Server URL = http://127.0.0.1:8002
+   and enter the admin password from AUTH_PASSWORD in the backend .env.
+   (The phone is not allowed to use plain HTTP for any other host.)
+3. Tests:
+     cd vigil-app && flutter test && flutter analyze
+     cd .. && python -m pytest -q && python -m ruff check backend tests
+4. Build:
+     cd vigil-app && flutter build apk --release   (JAVA_HOME=C:\tools\jdk17\jdk-17)
+
+=====================================================================
+5. NEXT ACTIONS
+=====================================================================
+1. Attach the phone, install the current APK, and re-run the device checks:
+   mic (busy -> retry), "copy screen text" -> clipboard, always-listen toggle,
+   backend login over http://127.0.0.1:8002, and a logcat scan for errors.
+   Also speak the new seek phrasings with a track playing: "forward song the
+   2nd minute" (-> 2:00), "skip forward 30 seconds", "go back 10 seconds",
+   and "skip this track" (must change the track, not the position).
+   From the capability audit, also check on the device:
+   "previous song" while another app plays (-> the media session), "open
+   youtube" (-> YouTube, not YouTube Music), "open play" (-> asks which one),
+   torch on/off, volume up/down, battery level, read clipboard, and the
+   call flow (record message -> stop -> the file path must come back and the
+   microphone must be released).
+2. Top up GMI or replace the OpenRouter key, then restore the multi-provider
+   failover test.
+3. Provision Postgres to verify Alembic migrations and RLS (runbook section 3).
+4. Build the in-app approval screen for connector actions.
+5. Decide the two NOT-BUILT products: contact search/call (needs READ_CONTACTS
+   + a native handler) and the celery worker package (the requirement is
+   installed but nothing consumes it yet).

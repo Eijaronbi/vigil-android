@@ -1,0 +1,237 @@
+
+VIGIL MVP AUDIT — STATUS AFTER CODE CHANGES (2026-08-20)
+=========================================================
+
+## WHAT WAS FIXED IN THIS SESSION
+
+### Backend
+
+1. classification_service.py — Per-user Telegram alert dispatch
+   BUG: Was using settings.telegram_bot_token / settings.telegram_chat_id (global env)
+        ignoring the group's owner's per-user credentials.
+   FIX: Now loads group -> user and uses user.telegram_bot_token / user.telegram_chat_id,
+        with graceful fallback to global env vars if the user hasn't configured their own.
+   FILE: backend/classifier/classification_service.py
+
+2. sources.py — Message deduplication
+   BUG: _save_and_broadcast had no dedup, same message could be stored multiple times
+        if a watcher fired twice (e.g. on reconnect).
+   FIX: Added a 30-second dedup window check on (group_id, source, sender, text).
+   FILE: backend/routers/sources.py
+
+3. sources.py — Per-user Discord watcher registry
+   BUG: Discord watcher state (_DISCORD_BOT_INFO, _DISCORD_WATCHER) was process-global.
+        All users shared one Discord connection; list_sources showed the same state
+        to all users.
+   FIX: Added user_discord_watchers dict (like user_telegram_watchers for Telegram).
+        connect_discord / disconnect_discord now use per-user entries.
+        list_sources reads user_discord_watchers.get(current_user.id).
+   FILE: backend/routers/sources.py
+
+4. sources.py — Per-user Jina/social profile registry
+   BUG: _PROFILE_HANDLES was global; list_sources reported any user's Twitter/Facebook
+        profiles as connected to all users.
+   FIX: Added user_jina_profiles dict keyed by user_id.
+        connect_jina / disconnect_jina / jina_profiles / list_sources are all per-user.
+   FILE: backend/routers/sources.py
+
+5. main.py — Health endpoint improvements + /api/ping keep-alive
+   FIX: Health endpoint now reports active_telegram_bots count.
+        Added GET /api/ping (no auth) for Railway free-tier keep-alive.
+   FILE: backend/main.py
+
+6. .env.example — Comprehensive, deployment-ready
+   Added all env vars with comments explaining what each does.
+   FILE: .env.example
+
+### Flutter / Android
+
+7. login_screen.dart — Real authentication (was completely fake)
+   BUG: Every login button (FREE ACCESS, Google, GitHub, Email, Wallet) called the same
+        onEnter() callback that just set _loggedIn = true locally. AuthService was never
+        called. Token was always null. All API calls returned 401. App showed empty screens.
+   FIX: Login screen now has:
+        - Server URL field (pre-filled from SettingsStore)
+        - Email + password form -> POST /api/auth/login
+        - Admin password form -> POST /api/auth/admin-login (expandable)
+        - Real loading state and error display
+        - On success: saves token via SettingsStore.saveToken(), calls onLogin(token)
+   FILE: vigil-app/lib/screens/login_screen.dart
+
+8. auth_service.dart — Admin login + token restore/verify
+   BUG: Only email/password login existed. No way to verify saved tokens.
+   FIX: Added loginAdmin(password) -> POST /api/auth/admin-login
+        Added restoreToken(savedToken) -> GET /api/auth/verify
+        Token is cleared locally if the server rejects it.
+   FILE: vigil-app/lib/services/auth_service.dart
+
+9. settings_store.dart — Auth token persistence
+   BUG: Token was never saved to SharedPreferences, so every app restart required login.
+   FIX: Added getSavedToken(), saveToken(token), clearToken() using key 'vigil.auth_token'.
+   FILE: vigil-app/lib/state/settings_store.dart
+
+10. main.dart — Auto-restore token on startup
+    FIX: On launch, reads saved token from SettingsStore. Calls AuthService.restoreToken().
+         If valid: starts the app authenticated (preAuthenticated=true to ShellScreen).
+         If rejected: clears storage and shows login screen.
+    FILE: vigil-app/lib/main.dart
+
+11. shell_screen.dart — needsAuth redirect + real auth wiring
+    BUG: When AppState.needsAuth was true (server returned 401 post-login), the UI
+         never redirected to the login screen. Screens stayed empty silently.
+    FIX: build() now checks state.needsAuth via addPostFrameCallback and calls _logout().
+         _logout() calls widget.auth.logout(), widget.state.logout(), and store.clearToken().
+         ShellScreen now requires auth: AuthService and store: SettingsStore parameters.
+         Added preAuthenticated: bool so token restore from startup skips the login screen.
+    FILE: vigil-app/lib/screens/shell_screen.dart
+
+### Tests
+
+12. tests/conftest.py — Shared JWT secret for all backend tests
+    FIX: Session-scoped fixture that sets a predictable JWT_SECRET_KEY so auth_headers
+         fixtures don't need per-test monkeypatching.
+
+13. tests/test_api.py — New test classes
+    - TestAuth: health endpoint, unauthenticated rejection, admin login wrong/correct password
+    - TestMessageDeduplication: verifies duplicate detection at the list level
+    - TestUserIsolation: verifies user A cannot see user B's messages
+
+14. vigil-app/test/services/auth_service_test.dart — Covers new methods
+    Added tests for loginAdmin, restoreToken (success and rejection), logout.
+
+15. vigil-app/test/state/settings_store_test.dart — Token persistence tests
+    Added saveToken / clearToken / getSavedToken tests.
+
+16. vigil-app/test/shell_test.dart — Updated for new ShellScreen API
+    Updated all tests to pass required auth: and store: params.
+    Added test for preAuthenticated=true skipping login.
+
+17. AGENTS.md created at Hackathon/AGENTS.md
+    Covers run commands, architecture decisions, key bug surfaces, and don'ts.
+
+
+## WHAT STILL NEEDS WORK (not fixed in this session)
+
+### Needs a real device or live credentials to test
+
+A. Gmail watcher — still requires a Google Cloud OAuth project and refresh token.
+   No code change; the backend code is correct but untested live.
+
+B. WhatsApp Cloud API webhook — needs a Meta-verified number and public HTTPS URL.
+   Existing code is structurally sound; HMAC signature check is present.
+
+C. Discord bot — per-user isolation is now coded, but start/stop of DiscordWatcher
+   needs testing with a real bot token. The DiscordWatcher._ready.wait() timeout
+   should be reviewed to confirm it doesn't hang on a bad token.
+
+D. Android voice commands — `vigil.txt` marks the "commands direct, wake word optional"
+   reliability fix as "NOT YET BUILT" in Kotlin. The Dart side (CommandTranscriptGate,
+   stabilized partials, dedup) IS implemented. The Kotlin VigilVoicePlugin pushes
+   `wake_result` events but its restart-on-end-of-speech and no-backoff-on-no-match
+   behavior should be verified on a physical device.
+
+E. Android overlay / foreground service — coded but requires runtime permissions that
+   can only be granted on a physical device.
+
+### Remaining UI gaps (no credential needed)
+
+F. Login screen: Google/GitHub OAuth flows are not wired. They show buttons but tap
+   the same onEnter pathway without real OAuth. Add real OAuth if needed for demo.
+
+G. _NavUser in shell_screen.dart shows hardcoded "operator@vigil". Should use the
+   authenticated user's name/email from AuthService or AppState.
+
+H. settings_screen.dart: capability ticks are hardcoded 'ready'. Should reflect
+   actual OS permission state via permission_settings_service.dart.
+
+I. Web dashboard (index.html / script.js): auth headers should be included in all
+   /api/* fetch calls. Verify the dashboard re-prompts for login when a 401 is received.
+
+
+## HOW TO VALIDATE
+
+Backend:
+  cd Hackathon
+  python -m pytest -q
+  # Expected: all previous tests pass + new TestAuth/TestUserIsolation tests pass
+
+Flutter:
+  cd Hackathon/vigil-app
+  flutter analyze          # should report no errors
+  flutter test             # all widget and unit tests should pass
+
+Manual smoke test (with backend running):
+  1. uvicorn backend.main:app --host 0.0.0.0 --port 8002
+  2. Open Flutter app or browser at http://localhost:8002
+  3. Login with admin password "vigil" (or AUTH_PASSWORD from .env)
+  4. Confirm /api/sources shows connectors with truthful connected:false
+  5. Connect Telegram with a real bot token; confirm connected:true
+  6. Send a message to the Telegram bot; confirm it appears in /api/messages
+  7. Confirm the message is NOT duplicated if the bot fires twice
+
+Android device test:
+  flutter build apk --release --no-pub (JAVA_HOME=C:\tools\jdk17\jdk-17)
+  adb install build/app/outputs/flutter-apk/app-release.apk
+  - Grant notification, mic, overlay permissions
+  - Say "battery" or "pause" without wake word -> should execute
+  - Say "jerry, open settings" -> should also work
+  - TTS should not interrupt itself; real loud speech should barge in
+
+## SESSION ADDITIONS (2026-08-24) — free access + offline WhatsApp reply
+
+### Flutter
+18. login_screen.dart — Added one-tap "FREE ACCESS ->" button (admin login with
+    default password "vigil"), so a new user never hits a login wall.
+19. main.dart — Free access: if no valid saved token, transparently auto-logs-in
+    as admin with the default password "vigil" on startup. Login screen is shown
+    only if the server is unreachable or AUTH_PASSWORD was changed. Also removed
+    an unused local MethodChannel that referenced flutter/services.
+
+### Android / Kotlin — offline WhatsApp text reply (no backend / Cloud API)
+20. VigilNotificationListenerService.kt — Now stores the most recent WhatsApp
+    StatusBarNotification (lastWhatsAppNotification) for the offline reply path.
+21. VigilVoicePlugin.kt — Added replyToNotification(packageName, text): uses
+    Notification.Action RemoteInput via RemoteInput.addResultsToIntent() +
+    action.intent.send() to inject the reply exactly as if typed in the shade.
+    Added the "reply" case to the MethodChannel when-handler (vigil/commands),
+    added the RemoteInput import, and cleared commandsChannel handler on detach.
+22. app_state.dart — Voice "reply ..." command now tries the offline WhatsApp
+    path first (MethodChannel invokeMethod<bool> 'reply'), falling back to the
+    existing backend ReplyService/respondWith path. Fixed earlier draft bugs
+    (undefined `trimmed`; message text derived from lowercased transcript).
+
+### Build
+- flutter analyze: 0 issues.
+- flutter build apk --release --no-pub -> app-release.apk 22.1MB (586 entries,
+  classes.dex + resources.arsc present), copied to release app/app-release.apk.
+- NOTE: the Kotlin compile daemon intermittently fails with "Could not connect
+  to Kotlin compile daemon" when free RAM is below ~1.3GB — close browsers/IDE
+  before building on this 8GB/no-VT-x machine.
+
+### Free access (NO server required) — 2026-08-24
+23. main.dart — DEMO MODE fallback. On startup: restore token, else try admin
+    login with "vigil". If the server is reachable -> live mode. If not ->
+    the app falls back to a built-in MockApiClient (sample data) and still enters
+    with NO login screen. Anyone can open and test the app with zero server.
+    Live mode is chosen only when the backend responds.
+- Result: app is usable fully offline (voice, TTS, torch, open app, music,
+  notification read, WhatsApp offline reply) even before any server is running.
+
+END OF STATUS DOCUMENT
+
+
+## RECOVERY NOTE (2026-09-24 15:26)
+The original VIGIL/MVP_AUDIT_HANDOFF.txt was found as 15,872 NUL bytes
+(corrupted write, last modified 2026-09-19 17:06). This copy was rebuilt from
+the last full read of the file recorded in the opencode session DB (2026-08-28 23:03).
+
+## APPENDED 2026-08-29 07:02
+### Piper TTS + permissions (2026-08-29)
+- Added sherpa_onnx (Piper) for fully-offline neural TTS on-device; bundled en_US-amy-low model + espeak-ng-data (60MB) in assets/models/.
+- Piper synthesis hard-capped at 25s (no hook); falls back to natural on-device Android TTS if model absent.
+- Removed MiniMax voice-clone samples + voice-preview service (assets/voices/, voice_identity.dart, tts_play_clip). MiniMax/GMI LLM config kept.
+- Permission onboarding now lists ALL permissions once (microphone, notifications, notification access, overlay, accessibility, phone calls, battery/allow-restricted-access, local music). Added 'battery' open_setting + check_setting cases (battery-optimization unrestricted).
+- Call feature: CallHandler.kt (call-state detection, ACTION_CALL, AudioRecord voicemail WAV) + Dart voice commands 'call X', 'answer', 'record voicemail', 'read/summarize call messages' via /api/call-messages (backend CallMessage model + CRUD + GMI summarize).
+- LLM rate limiter (30/min) added to classifer so GMI/MiniMax key isn't hammered.
+- WhatsApp Baileys: /chats + /messages sidecar endpoints + backend /whatsapp/baileys/chats|messages|send|status; Webhook base set (WA_WEBHOOK_BASE=http://10.186.223.248:8002).
+- Release APK: 65.1MB (607 entries, classes.dex, resources.arsc) -> release app/app-release.apk (8/29).

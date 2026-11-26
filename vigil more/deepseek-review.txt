@@ -1,0 +1,377 @@
+================================================================================
+VIGIL — DEEPSEEK REVIEW & IMPLEMENTATION PLAN (for worker model execution)
+================================================================================
+Author: lead review (this session)
+Date: 2026-08-29
+Audience: a worker coding model with ZERO context. This file tells you exactly
+what VIGIL is, what works, what is broken / placeholder / dead, and the exact
+code changes to make it production-ready. Read the whole thing before editing.
+================================================================================
+
+0. WHAT VIGIL IS
+--------------------------------------------------------------------------------
+VIGIL is an AI "never miss what matters" multi-platform message monitor:
+  - FastAPI backend (Python 3.14) at Hackathon/backend — auth, message ingest,
+    LLM classification (0-10), TTS, WebSocket/SSE, per-user connectors.
+  - Flutter Android app at Hackathon/vigil-app — "terminal" UI, voice commands,
+    wake word, notification listener, offline voice reply, foreground service.
+  - Baileys Node sidecar at Hackathon/wa-bridge — WhatsApp device-link
+    (web.whatsapp style), reads groups + sends via human-like pacing.
+  - SQLite DB (message_monitor.db). GMI Cloud (gmicloud.ai) LLM, model
+    MiniMaxAI/MiniMax-M3, free 14-day unlimited.
+
+Core product goal (from AGENTS.md / vigil.txt / MVP_AUDIT_HANDOFF.txt):
+  - Watch many sources, classify importance, alert by voice, auto-reply.
+  - Android app is voice-first: commands work with OR without the wake word
+    ("jerry" optional), fully offline where possible, free login (NO login wall).
+
+================================================================================
+1. WHAT IS ALREADY WORKING (do NOT regress)
+--------------------------------------------------------------------------------
+Backend:
+  - /api/auth/admin-login with default password "vigil" (free access). Free
+    login = email register (8-128 char) + Google/GitHub OAuth (OAuth buttons
+    exist but are NOT wired — see 3.x).
+  - LLM classification: GMI MiniMaxAI/MiniMax-M3 with fallback chain
+    GMI -> Groq (qwen/qwen3.6-27b) -> OpenRouter, plus a process-wide rate
+    limiter (30 calls/60s) in backend/classifier/llm_scorer.py.
+  - Backend TTS: Kokoro unavailable (Python 3.14), falls back to edge-tts
+    (backend/tts.py `_edge_synthesize`).
+  - Connectors: telegram (real, per-user), discord (real, per-user),
+    gmail (per-user connect/registry, needs Google OAuth creds), rss (real,
+    stdlib watcher), slack (poller, needs bot token), whatsapp (Cloud API
+    webhook AND Baileys sidecar proxy), jina (X/FB/IG public read).
+  - Call-messages store: /api/call-messages (POST store text, GET list,
+    POST /{id}/summarize, POST /summarize-all via GMI). Table call_messages.
+  - Backend tests: 76/76 pass (py -3.14 -m pytest -q).
+
+Flutter app:
+  - Voice intent engine (lib/state/app_state.dart): _classifyIntent (fuzzy,
+    slot-filling) replaces the old brittle contains() chain. Intents: torch,
+    openApp, musicPlay/Next/Prev/Stop/Pause/Resume/Now, media transport,
+    alerts pause/resume, copy, clipboard, battery, screen, lastMessage, status,
+    reply, callContact, answerCall, recordVoicemail, readCallMessages,
+    summarizeCalls, logout, liveMute/Resume.
+  - Offline WhatsApp reply: say "reply <msg>" -> Kotlin replyToNotification()
+    via RemoteInput (only works when a WhatsApp notification is in the shade).
+  - Piper TTS (offline neural): lib/services/piper_tts_service.dart using the
+    sherpa_onnx package; model en_US-amy-low (60MB) + espeak-ng-data bundled
+    in assets/models/. Falls back to natural on-device Android TTS if model
+    absent. Hard timeout 25s on synthesis.
+  - Foreground service + wake-word/always-listen with self-healing watchdog
+    (VigilVoicePlugin.kt recognitionWatchdog + markRecognitionActivity).
+  - Permission onboarding (permission_onboarding_screen.dart) lists ALL
+    permissions once: microphone, notifications, notification access, overlay,
+    accessibility, phone calls, battery (allow restricted access), local music.
+  - Free login: main.dart auto admin-login "vigil" -> demo mode (MockApiClient)
+    if server unreachable. NO login wall.
+
+Baileys sidecar (wa-bridge/src/server.js, Node 22):
+  - /health, /connect (QR + pairing code), /status, /logout, /send (human-like
+    typing + random delays + rate limit), /messages (real store read),
+    /chats (real store read), /webhook. Session auth stored in auth/ dir.
+
+================================================================================
+2. WHAT THE USER WANTS (acceptance criteria)
+--------------------------------------------------------------------------------
+A. WhatsApp: connect account via Baileys and CHAT on WhatsApp with VOICE even
+   when the PHONE IS LOCKED. (Read group messages + send replies by voice,
+   hands-free, screen off.)
+B. Nav pages (the bottom nav) do NOT fit on mobile — the 6 full-word labels
+   ("Dashboard, Connectors, Alerts, Messages, Voice, Settings") at 10px
+   overflow. Replace with ICONS + tiny write-ups so all 6 are visible.
+C. Keep FREE LOGIN (no login wall).
+D. Production-ready: remove/replace placeholders, dead code, functions that
+   are never called, and fix capabilities that silently don't work.
+E. Every permission the app will EVER need must be in the one-time checklist
+   (already mostly done — verify "phone" and "battery/allow restricted access"
+   are present).
+
+================================================================================
+3. SPECIFIC BUGS / DEAD CODE / PLACEHOLDERS / NOT-WIRED (fix each)
+--------------------------------------------------------------------------------
+3.1 NAV PAGES DON'T FIT ON MOBILE (acceptance B)
+  File: vigil-app/lib/screens/shell_screen.dart
+  Current: `static const _labels = ['Dashboard','Connectors','Alerts',
+  'Messages','Voice','Settings'];` rendered as `[ label ]` text at fontSize 10
+  in a single Row (line ~163-175). Six long words in one line overflow a
+  360-412dp phone screen.
+  FIX: change the nav to ICON + short word. Use these pairs (IconData + label):
+    Dashboard   -> Icons.dashboard      label "home"
+    Connectors  -> Icons.link            label "links"  (or Icons.hub)
+    Alerts      -> Icons.notifications_active  label "alerts"
+    Messages    -> Icons.chat_bubble_outline    label "chat"
+    Voice       -> Icons.mic             label "voice"
+    Settings    -> Icons.settings        label "settings"
+  Replace _labels (List<String>) with a List of a small record/class
+  `_NavItem(IconData icon, String label)`. In _NavLink, render a Column:
+  Icon(icon, size 16, color accent if active else dim) above
+  Text(label, fontSize 9). Keep the bracket style ONLY if it fits — simpler to
+  drop the "[ ]" brackets and use icon+label. Ensure total width <= screen by
+  using Expanded per item (6 equal columns) with Center. Verify on a 360dp
+  width: 6 columns x ~60dp each is fine.
+  DO NOT reintroduce the two-row nav (user explicitly wants one line, icons).
+
+3.2 WHATSAPP VOICE CHAT WHEN LOCKED (acceptance A) — the big one
+  Current state:
+    - Baileys sidecar already reads groups (/chats, /messages) and sends
+      (/send) — but the app NEVER calls these for voice-driven chat. The only
+      voice->WhatsApp path is `_tryReplyNotification` (RemoteInput), which
+      (a) needs a WhatsApp notification in the shade and (b) does NOT work
+      when the screen is locked.
+  FIX — add a NEW voice intent `chatWhatsApp` that routes through the BACKEND
+  to the Baileys sidecar (works locked-screen because the sidecar is a server):
+    1) Backend already proxies: GET /api/whatsapp/baileys/chats,
+       GET /api/whatsapp/baileys/messages, POST /api/whatsapp/baileys/send.
+       (in backend/routers/sources.py). Verify these exist and work.
+    2) In lib/state/app_state.dart _classifyIntent, add intent:
+         - "whatsapp <msg>" / "send whatsapp <msg>" / "tell <group> <msg>"
+           -> name 'chatWhatsApp', slot = the message (strip leading words).
+       Also add "read whatsapp" / "whatsapp messages" -> 'readWhatsApp'
+       (list recent group messages) and "whatsapp groups"/"list chats" ->
+       'listWhatsApp'.
+    3) In handleVoiceCommand switch, add cases:
+         case 'chatWhatsApp': confirmation = await _sendWhatsAppVoice(slot);
+         case 'readWhatsApp': confirmation = await _readWhatsApp();
+         case 'listWhatsApp': confirmation = await _listWhatsAppChats();
+    4) Add helper methods using the existing _callApiGet/_callApiPost helpers
+       (already in app_state.dart) but they currently hardcode the token/base —
+       confirm _apiToken() and _settings.getBaseUrl() work. Implement:
+         _sendWhatsAppVoice(text): POST /api/whatsapp/baileys/send with
+           {"to": "<chatJid or last chat>", "text": text}. Need a target: use
+           the last inbound WhatsApp chat stored server-side, or accept
+           "tell <name> <msg>". MVP: POST send with to = the most recent chat
+           from GET /api/whatsapp/baileys/chats (pick first chat.id). Return
+           'Sent: <text>' or 'WhatsApp not linked yet.'
+         _readWhatsApp(): GET /api/whatsapp/baileys/messages?limit=5, speak
+           back joined "sender: text".
+         _listWhatsAppChats(): GET /api/whatsapp/baileys/chats, speak names.
+    5) IMPORTANT for locked screen: the foreground service + always-listen
+       recognizer must already be running (it is). The sidecar lives on the
+       backend machine, so a locked phone can still POST. Confirm the app's
+       base URL points to the reachable backend (settings server URL), and
+       WA_WEBHOOK_BASE in .env is http://10.186.223.248:8002.
+    6) Also wire the connector: in connectors_screen.dart the whatsapp wizard
+       already has a 'baileys' mode ("Link device (Node sidecar)") — keep it,
+       but make sure connect returns the QR data URL so the user can scan.
+       Backend /api/whatsapp/baileys/connect already returns qr_data_url.
+
+3.3 FREE LOGIN (acceptance C) — VERIFY, DO NOT REMOVE
+  main.dart auto admin-login + MockApiClient demo fallback already in place.
+  DO NOT add back a login wall. Just confirm preAuthenticated always true path.
+
+3.4 PLACEHOLDERS / DEAD CODE / NOT-WIRED (acceptance D) — fix these:
+  a) dashboard_screen.dart line ~90: hardcoded 'check sales group --today' as
+     LAST COMMAND fallback. Replace with a neutral empty state like 'no voice
+     command yet' (or keep only if state.lastCommand empty — it already does,
+     but change the copy to 'say a command').
+  b) shell_screen.dart: the removed _NavUser left 'operator@vigil' hardcoded —
+     confirm it is GONE (was removed). If any hardcoded user string remains,
+     replace with the auth'd user name or ''.
+  c) permission_onboarding_screen.dart: verify the import is
+     '../theme/terminal_widgets.dart' (NOT terminal_widget.dart) and the
+     _PermissionRow class exists at the END of the file (it was previously
+     truncated — confirm it compiles with `dart analyze`).
+  d) Kotlin CallHandler.kt: verify the WAV header patch uses RandomAccessFile
+     (already fixed), and `battery` open_setting uses
+     ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS (already fixed).
+  e) Dead code scan: lib/services/ had near-duplicate services per the handoff
+     (voice_service.dart vs voice_command_service.dart vs assistant_services).
+     Do a grep for each and confirm which are actually imported/used. If
+     voice_command_service.dart or voice_service.dart are no longer referenced
+     by app_state.dart or screens, either delete or leave a comment. DO NOT
+     delete without grepping imports first.
+  f) backend/routers/sources.py has a `BOT_TOKEN` vs `TELEGRAM_BOT_TOKEN`
+     mismatch in .env.example (BOT_TOKEN is never read). Fix .env.example to
+     use TELEGRAM_BOT_TOKEN (or remove the stale BOT_TOKEN line).
+  g) settings_screen.dart capability ticks are hardcoded 'ready'. Make them
+     reflect real permission state via permission_settings_service (nice-to-have,
+     lower priority).
+
+3.5 CAPABILITIES THAT SILENTLY DON'T WORK (explain + fix if cheap)
+  - Notification speak (read WhatsApp/Telegram/Gmail notifications aloud):
+    depends on VigilNotificationListenerService + notification access granted.
+    Works only while the process runs. Verify the manifest service entry exists
+    (it does). Nothing to fix unless the user reports it dead.
+  - Wake word: continuous SpeechRecognizer (not a real keyword spotter). It is
+    intentional (user chose "commands direct, wake word optional"). Leave as-is.
+  - Locked-screen reply via RemoteInput (replyToNotification) is DIFFERENT from
+    the Baileys path — it only works with a notification in shade. KEEP it as a
+    fallback, but the NEW chatWhatsApp intent (3.2) is the real locked-screen
+    path.
+  - Auto-reply / reply_service.dart posts to backend /api/messages. Fine.
+
+================================================================================
+4. EXACT FILES TO EDIT (in order)
+--------------------------------------------------------------------------------
+1. vigil-app/lib/screens/shell_screen.dart — nav to icon+label, 6 equal columns.
+2. vigil-app/lib/state/app_state.dart — add chatWhatsApp/readWhatsApp/
+   listWhatsApp intents + helpers; keep all existing intents.
+3. (verify only) vigil-app/lib/api/api_client.dart — baileys connect route
+   already present (case 'whatsapp' connect=='baileys' -> /whatsapp/baileys).
+4. (verify only) backend/routers/sources.py — baileys chats/messages/send/
+   status/connect/inbound endpoints already present; confirm they parse body
+   correctly (send expects {"to","text"}, messages expects {"chat","limit"}).
+5. (fix) dashboard_screen.dart — LAST COMMAND empty-state copy.
+6. (fix) .env.example — remove stale BOT_TOKEN line; ensure TELEGRAM_BOT_TOKEN.
+7. (verify + fix) permission_onboarding_screen.dart — correct import + ensure
+   _PermissionRow class present; ensure 'phone' and 'battery' rows exist.
+8. (optional) settings_screen.dart — wire capability ticks to real permission
+   state.
+
+================================================================================
+5. VERIFICATION (run BEFORE declaring done)
+--------------------------------------------------------------------------------
+Backend:
+  cd Hackathon
+  py -3.14 -m pytest -q          # expect 76 passed
+  # restart backend: py -3.14 -u -m uvicorn backend.main:app --host 0.0.0.0 --port 8002
+  # smoke: GET /api/health, POST /api/auth/admin-login {"password":"vigil"}
+
+Flutter:
+  cd Hackathon/vigil-app
+  C:\tools\flutter\bin\dart.bat analyze lib/screens/shell_screen.dart lib/state/app_state.dart
+  # then full: C:\tools\flutter\bin\flutter.bat analyze  (expect "No issues found")
+  # build: C:\tools\flutter\bin\flutter.bat build apk --release --no-pub
+  #   (JAVA_HOME=C:\tools\jdk17\jdk-17; model bundle makes APK ~65MB)
+
+Sidecar:
+  cd Hackathon/wa-bridge && node src/server.js   # /health returns {"ok":true}
+
+================================================================================
+6. NOTES / GOTCHAS
+--------------------------------------------------------------------------------
+- The shell tool in this env kills child process trees on timeout. Builds must
+  be launched detached (scheduled task OR Start-Process with redirected
+  stdout/stderr). flutter analyze can hang if a stale
+  C:\tools\flutter\bin\cache\lockfile (0 bytes) exists — delete it first.
+- RAM is limited (8GB). Free RAM <~1GB stalls builds. Close browsers/IDE first.
+- flutter pub get needed sherpa_onnx + path_provider (already in pubspec.lock
+  after it succeeded).
+- The Piper model is large; the APK is ~65MB. That is expected and correct.
+- Do NOT change the voice-intent engine's _classifyIntent ordering (reply is
+  checked before message/send; torch before openApp; music transport before
+  generic play). Keep it stable.
+- Keep free login. Keep "jerry" optional wake word. Keep the 30/min LLM rate
+  limiter. Keep the recognition watchdog.
+================================================================================
+================================================================================
+7. ADDITIONAL HANDOFF GAPS THE USER DID NOT MENTION (fix these too)
+--------------------------------------------------------------------------------
+These are in MVP_AUDIT_HANDOFF.txt / kimi review / opus SDD reports but were
+not in the user's latest list. Fix them so the app is truly production-ready.
+
+7.1 Google/GitHub OAuth login is NOT wired (handoff gap F).
+  File: vigil-app/lib/screens/login_screen.dart
+  Current: the login screen has Email + Admin forms; Google/GitHub buttons are
+  NOT present or are no-ops. The backend has /api/auth/google and
+  /api/auth/github endpoints + config GOOGLE_OAUTH_CLIENT_ID / GITHUB_*.
+  FIX (MVP): do NOT build full OAuth (needs client IDs). Instead remove any
+  dead Google/GitHub button stubs, and ensure Email + Admin + FREE ACCESS are
+  the only login paths (free access already works via admin "vigil").
+  If buttons exist but are inert, delete them.
+
+7.2 Web dashboard auth headers (handoff gap I).
+  File: Hackathon/index.html + script.js
+  Current: index.html fetches /api/* using `var API = window.location.origin`
+  but may NOT attach the Authorization: Bearer header after login, so the old
+  web dashboard can't load data even when logged in.
+  FIX: after a successful login, store the token in localStorage and add a
+  fetch wrapper that injects `Authorization: Bearer <token>` on all /api/*.
+  Also handle 401 -> re-show login. (Low priority vs the Android app; the
+  Android app is the primary product.)
+
+7.3 Discord /info uses legacy _DISCORD_WATCHER, not per-user registry.
+  File: backend/routers/sources.py (discord_info endpoint)
+  FIX: read from user_discord_watchers.get(current_user.id) instead of the
+  global _DISCORD_WATCHER so multi-user status is correct.
+
+7.4 Duplicate X/Twitter watchers.
+  backend/watchers/jina_watcher.py (via /jina/connect) AND
+  backend/watchers/twitter_watcher.py (celery poll_twitter) both scrape X.
+  FIX: pick ONE (recommend jina_watcher since it is per-user) and remove or
+  gate the celery twitter path so a user isn't double-notified.
+
+7.5 Gmail OAuth client_id/client_secret are NOT persisted per-user.
+  backend/models.py User has gmail_access_token/refresh_token/email but NOT
+  gmail client_id/client_secret columns. connect_gmail stores them only in the
+  in-memory watcher entry, so a server restart loses them.
+  FIX (low priority): add gmail_oauth_client_id / gmail_oauth_client_secret
+  columns + migration, persist them in connect_gmail.
+
+7.6 onRmsChanged reads tts.isSpeaking without a lateinit guard.
+  File: VigilVoicePlugin.kt onRmsChanged.
+  FIX: wrap as `if (::tts.isInitialized && tts.isSpeaking)` (same guard as the
+  restart logic already uses). Cheap, avoids a crash if a recognition callback
+  fires before TTS init.
+
+================================================================================
+8. WHAT WAS ALREADY DONE IN THIS SESSION (do NOT redo / undo)
+--------------------------------------------------------------------------------
+- Piper TTS via sherpa_onnx (lib/services/piper_tts_service.dart) + model
+  en_US-amy-low (60MB) + espeak-ng-data bundled in assets/models/. Synthesis
+  hard timeout 25s; falls back to natural Android TTS if model absent.
+- MiniMax voice-clone samples + voice-preview service REMOVED
+  (assets/voices/, voice_identity.dart, tts_play_clip). MiniMax/GMI LLM kept.
+- Permission onboarding expanded to the full one-time checklist (microphone,
+  notifications, notification access, overlay, accessibility, phone calls,
+  battery/allow-restricted-access, local music). Added Kotlin 'battery'
+  open_setting (ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS) + check_setting.
+- Call feature: CallHandler.kt (call state, ACTION_CALL, AudioRecord voicemail
+  WAV via RandomAccessFile) + Dart voice intents call/answer/record voicemail/
+  read+summarize call messages, backend CallMessage model + /api/call-messages.
+- LLM rate limiter 30/60s in classifier.
+- WhatsApp Baileys sidecar (wa-bridge) /chats + /messages + /send + /connect
+  (QR) + webhook; backend proxies /whatsapp/baileys/{connect,send,status,
+  messages,chats,inbound}.
+- Nav fixed to ICON + short label, 6 equal columns (shell_screen.dart) — DONE.
+- WhatsApp voice-chat intents added to app_state.dart: chatWhatsApp /
+  readWhatsApp / listWhatsApp + helpers _sendWhatsAppVoice/_readWhatsApp/
+  _listWhatsAppChats routing through the Baileys backend proxy (locked-screen
+  safe because the sidecar is a server) — DONE.
+- dashboard_screen.dart LAST COMMAND empty-state copy now 'say a voice command'
+  (no more hardcoded 'check sales group --today') — DONE.
+- shell_screen.dart 'operator@vigil' removed (no hardcoded user string) — DONE.
+- permission_onboarding_screen.dart import fixed to ../theme/terminal_widgets.dart
+  and _PermissionRow class restored at end of file — DONE.
+- Kotlin CallHandler.kt WAV patch uses RandomAccessFile; 'battery' open_setting
+  uses ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS; onRmsChanged guarded with
+  ::tts.isInitialized — DONE.
+- backend/routers/sources.py discord_info now reads per-user registry — DONE.
+- Free login kept (auto admin "vigil" + MockApiClient demo fallback).
+- Release APK built 8/31 ~65MB (with model), 607 entries, classes.dex +
+  resources.arsc, arm64 libflutter.so, copied to release app/app-release.apk.
+- Backend tests 76/76 pass. flutter analyze: No issues found.
+- Google/GitHub OAuth buttons verified ABSENT (no inert stubs) — gap 7.1 done.
+- index.html auth headers verified present (Bearer on all /api/*) — gap 7.2 done.
+
+================================================================================
+8b. STILL TODO (the worker must do these — everything else is DONE)
+--------------------------------------------------------------------------------
+1. .env.example: remove stale `BOT_TOKEN=` (line 27, never read); ADD
+   `TELEGRAM_BOT_TOKEN=`. (3.4f)
+2. settings_screen.dart: capability ticks are still hardcoded 'ready'. Optionally
+   wire them to the real permission state via PermissionSettingsService
+   (nice-to-have). (3.4g)
+3. Dead-service scan (3.4e): grep whether lib/services/voice_service.dart and
+   lib/services/voice_command_service.dart are still imported/used. If unused,
+   delete or comment them. DO NOT delete without grepping imports first.
+4. Optional: duplicate X watcher (jina_watcher vs celery TwitterWatcher) — pick
+   jina_watcher (per-user) and gate the celery path. Only active if Celery runs.
+5. Optional: persist Gmail OAuth client_id/client_secret on the User model
+   (add columns + migration + store in connect_gmail) so it survives restart.
+
+================================================================================
+9. FINAL VERIFICATION CHECKLIST (worker must run, in order)
+--------------------------------------------------------------------------------
+1. dart analyze (lib/screens/shell_screen.dart + lib/state/app_state.dart) -> 0 issues.
+2. flutter analyze (full) -> 0 issues.
+3. py -3.14 -m pytest -q -> 76 passed.
+4. flutter build apk --release --no-pub -> app-release.apk (~65MB).
+   (JAVA_HOME=C:\tools\jdk17\jdk-17; delete stale lockfile first; launch
+   detached; the shell kills child trees on timeout.)
+5. Copy APK to release app/app-release.apk.
+6. Confirm backend + sidecar restart and /health returns ok for both.
+
+END OF DEEPSEEK REVIEW (v3)
+================================================================================

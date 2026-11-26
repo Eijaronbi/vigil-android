@@ -1,0 +1,206 @@
+========================================================================
+KOKORO OFFLINE TTS MIGRATION PLAN
+Project: Vigil (monitoring + auto-reply + voice alerts)
+Owner: [user]
+Date: 2026-08-13
+Status: PLANNED — hand this file to the coding agent to implement
+========================================================================
+
+------------------------------------------------------------------------
+1. WHY WE ARE CHANGING
+------------------------------------------------------------------------
+Current TTS in Vigil is "wack" (user's words). Two problems:
+
+A) Backend uses `edge-tts` (backend/tts.py)
+   - edge-tts is an UNOFFICIAL client for Microsoft Edge's read-aloud
+     service. It is a cloud endpoint, not a real API.
+   - Problems:
+     * Requires internet at all times (fails offline).
+     * Microsoft can change/break the undocumented endpoint anytime
+       (we already saw "TTS unavailable (edge-tts not installed?)" paths).
+     * Voice quality is robotic/mediocre.
+     * No voice cloning, no accent depth beyond MS neural voices.
+
+B) Android app uses `flutter_tts` (pubspec.yaml) + Android system TTS
+   - flutter_tts delegates to whatever TTS engine is installed on the
+     phone (Google TTS etc). Inconsistent quality, varies per device,
+     no guarantee the user has a decent engine. Offline but low quality.
+
+C) Business goals this change serves:
+   - Vigil Voice API (paid STT/TTS product) needs a SELF-HOSTED engine
+     so we keep margin (no per-character cloud fees).
+   - Android app needs HIGH-QUALITY, OFFLINE, ON-DEVICE voices for the
+     lock-screen wake word + alert TTS (Pally has no lock-screen voice;
+     this is our differentiator).
+   - Apache-2.0 license = can ship inside APK + our SaaS, no fees.
+
+Decision: MIGRATE TO KOKORO-82M running offline via ONNX Runtime.
+  - 82M params, runs on CPU (no GPU needed).
+  - Best accent/voice library among open TTS (54 voices / 9 languages,
+    incl. US, British, Hindi).
+  - Apache-2.0 (OK to bundle in closed-source app + commercial SaaS).
+  - Ready-made quantized ONNX: kokoro-v1.0.int8.onnx = 92 MB.
+  - Proven ports: thewh1teagle/kokoro-onnx (Python/ONNX),
+    alexsobolev/kokoro-tts-kotlin (pure-Kotlin/JVM + G2P in Kotlin),
+    isaiahbjork/expo-kokoro-onnx (Flutter/Expo).
+
+------------------------------------------------------------------------
+2. TARGET ARCHITECTURE
+------------------------------------------------------------------------
+BACKEND (server-side, Vigil Voice API):
+  FastAPI (/api/tts, /api/tts/voices, /api/tts/voice, /api/tts/priority
+  already exist in backend/main.py, backed by backend/tts.py).
+  New TTSEngine = Kokoro via onnxruntime (Python) or a sidecar
+  kokoro-tts-kotlin server. Voices = Kokoro voices (e.g. af_heart,
+  af_bella, bf_emma). Remove edge-tts dependency.
+
+ANDROID APP (Flutter + Kotlin native module):
+  Flutter (lib/) <--MethodChannel/pigeon--> Kotlin module
+    Kotlin module loads kokoro-v1.0.int8.onnx + voices-v1.0.bin
+    via onnxruntime-android AAR, runs G2P (port from
+    alexsobolev/kokoro-tts-kotlin: US/GB dicts + OpenNLP POS model),
+    returns WAV bytes to Flutter.
+  Foreground service (VigilForegroundService.kt) triggers TTS.
+  flutter_tts REMOVED from pubspec.yaml.
+
+  50MB APK CONSTRAINT (DECIDED: KOKORO STAYS — do NOT switch to Piper):
+  - Kokoro int8 ONNX = 88 MB, voices = 27 MB. CANNOT be bundled in the
+    APK (nothing quality-sounding fits under 50MB).
+  - SOLUTION = FIRST-RUN DOWNLOAD (standard pattern, used by Google
+    Maps/WhatsApp):
+      * Base APK on store = ~25 MB (code + UI + wake word, NO model).
+      * First launch: prompt "Download voice pack (~120 MB)".
+      * Save to getExternalFilesDir (app-private, not APK, not app data).
+      * Works fully OFFLINE after download completes.
+      * Optional: use Play Asset Delivery (on-demand pack) so the model
+        ships separately from the APK and never counts against APK size.
+  - Trim voices-v1.0.bin to just the 6 chosen voices (~1 MB instead of
+    27 MB). Model stays kokoro-v1.0.int8.onnx (88 MB).
+  - Download assets list: kokoro-v1.0.int8.onnx (88 MB),
+    voices (6-voice subset, ~1 MB), en-pos-perceptron.bin (3.9 MB),
+    us_gold/us_silver/gb_gold/gb_silver dicts (~13 MB), lexicon_fixes.json.
+    English-only first.
+
+VOICE SELECTION (start with 6):
+  af_heart  - US female, grade A
+  af_bella  - US female, grade A-
+  af_nicole - US female, grade B-
+  bf_emma   - UK female, grade B-
+  bm_george - UK male,   grade C
+  hf_alpha  - Hindi female, grade C
+
+------------------------------------------------------------------------
+3. CHANGES REQUIRED — EXACT FILES
+------------------------------------------------------------------------
+BACKEND (backend/ directory):
+
+  [1] backend/tts.py — REWRITE
+      - Remove edge_tts import + EDGE_AVAILABLE logic.
+      - New TTSEngine backed by Kokoro.
+      - Option A (in-process): pip install onnxruntime kokoro-onnx; load
+        model once at startup; synthesize(text, voice) -> WAV bytes.
+      - Option B (sidecar): call the kotlin kokoro-tts-kotlin server
+        (REST / MCP). Prefer Option A for simplicity; Option B if
+        per-request latency must be isolated from the FastAPI event loop.
+      - Keep the same public API so backend/main.py does NOT need
+        changes to /api/tts routes:
+          * async synthesize(text, voice="af_heart") -> bytes | None
+          * async list_voices() -> list[dict]  (now from Kokoro voice
+            catalog: name, gender, accent, grade)
+          * set_voice(voice)
+          * synthesize_alert_summary(alerts) -> bytes | None
+      - Default voice changes from "en-US-JennyNeural" to "af_heart".
+
+  [2] backend/main.py — MINOR
+      - /api/tts default voice param: "en-US-JennyNeural" -> "af_heart".
+      - 503 message "edge-tts not installed" -> "kokoro not installed".
+      - No route changes.
+
+  [3] requirements / Dockerfile / fly.toml
+      - Add onnxruntime (+ kokoro-onnx if in-process).
+      - Docker image must include model assets (or download at boot).
+      - Watch image size: 92 MB model + runtime.
+
+ANDROID APP (android-app/ directory):
+
+  [4] android-app/pubspec.yaml
+      - REMOVE flutter_tts dependency.
+      - Keep web_socket_channel, shared_preferences, etc.
+      - (Optionally add pigeon for typed channel.)
+
+  [5] Android Kotlin module — NEW files under
+      android-app/android/app/src/main/kotlin/com/vigil/app/tts/
+      - KokoroTtsEngine.kt: loads ONNX model + voices, runs inference,
+        exposes suspend synth(text, voiceId) -> ByteArray (WAV).
+      - G2pEngine.kt (or port from alexsobolev/kokoro-tts-kotlin):
+        English text -> phonemes using US/GB dicts + OpenNLP POS.
+      - Assets stored OUTSIDE the APK: first-run downloader writes
+        model + voices + dicts to getExternalFilesDir/tts/ (app-private).
+        Do NOT bundle the 88 MB model in assets/ (breaks the 50MB APK
+        goal). Optionally wire Play Asset Delivery on-demand pack instead.
+
+  [6] VigilForegroundService.kt — WIRE UP
+      - Register a MethodChannel handler (or companion method) that
+        Flutter calls to synthesize alert TTS.
+      - Trigger KokoroTtsEngine.synthesize off the main thread.
+      - Play resulting WAV via AudioTrack/MediaPlayer.
+
+  [7] Flutter side (lib/)
+      - Replace flutter_tts calls with method channel calls to the
+        Kotlin engine: invokeMethod('tts.speak', {'text': ..., 'voice': ...})
+        or pigeon-generated API.
+      - Keep wake-word pipeline unchanged (Porcupine stays).
+
+------------------------------------------------------------------------
+4. REFERENCE SOURCES FOR THE AGENT
+------------------------------------------------------------------------
+  - Model + voices:
+      https://huggingface.co/hexgrad/Kokoro-82M
+      kokoro-v1.0.int8.onnx + voices-v1.0.bin via kokoro-onnx releases:
+      https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.0
+      VOICES.md (voice list + grades):
+      https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md
+  - Kotlin G2P + ONNX inference (STEAL core/domain modules):
+      https://github.com/alexsobolev/kokoro-tts-kotlin  (Apache-2.0)
+      G2P files: en-pos-perceptron.bin (OpenNLP), us_gold.json,
+      us_silver.json, gb_gold.json, gb_silver.json, lexicon_fixes.json
+  - Flutter/Expo on-device port (reference for channel wiring):
+      https://github.com/isaiahbjork/expo-kokoro-onnx
+  - ONNX Runtime Android:
+      https://onnxruntime.ai  (onnxruntime-android AAR)
+
+------------------------------------------------------------------------
+5. VERIFICATION / ACCEPTANCE
+------------------------------------------------------------------------
+  Backend:
+    - python -c "... synthesize('hello') ..." returns valid WAV (24 kHz).
+    - GET /api/tts?text=hello&voice=af_bella returns audio.
+    - GET /api/tts/voices lists Kokoro voices grouped by accent.
+    - No network calls during synthesis (verified offline).
+  Android:
+    - flutter build apk --debug succeeds.
+    - In-app: "speak" produces audio with NO device TTS engine involved.
+    - Foreground service TTS works with screen locked + app backgrounded.
+    - First-run download (if used) completes then works fully offline.
+  Performance:
+    - Short alert (<20 tokens) latencies acceptable on mid-range CPU.
+    - Long text handled by server-side tier, not on-device.
+
+------------------------------------------------------------------------
+6. RISKS / NOTES
+------------------------------------------------------------------------
+  - APK size: 92 MB model dominates. Mitigate via first-run download
+    or int8 quantization (already int8) + trim to 6 voices.
+  - G2P porting is the main engineering cost; use the kotlin repo to
+    avoid writing phonemization from scratch.
+  - Keep edge-tts as fallback? NO — remove it to avoid cloud dependency
+    and cost. If server has no CPU budget, run Kotlin sidecar on same box.
+  - Qwen3-TTS (1.7B) remains the FUTURE premium server tier (voice
+    cloning, emotion) — not needed for this migration. User has no GPU,
+    so Kokoro (CPU) is the correct choice today.
+  - License: Kokoro Apache-2.0; voices mostly CC-BY / permissive — keep
+    voice attribution records if required by their license files.
+
+========================================================================
+END OF PLAN
+========================================================================

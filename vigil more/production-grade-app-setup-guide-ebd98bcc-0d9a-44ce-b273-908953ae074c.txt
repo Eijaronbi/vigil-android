@@ -1,0 +1,1339 @@
+Save the following as `glm-app-prompt.txt`:
+
+```txt
+# VIGIL — Production-Grade Flutter App Build Prompt
+## For AI Coding Agent / GLM / Claude / Cursor
+
+Build a production-grade Flutter mobile app named VIGIL.
+
+The backend already exists. Do NOT build backend code. The Flutter app must connect to the deployed FastAPI backend only.
+
+The final output must be a complete Flutter project that can run with:
+
+flutter pub get
+flutter run --dart-define=API_BASE_URL=https://YOUR_BACKEND_URL
+flutter build apk --release --dart-define=API_BASE_URL=https://YOUR_BACKEND_URL
+
+The app must be production-worthy, maintainable, secure, and structured using clean architecture.
+
+---
+
+# 1. PRODUCT SUMMARY
+
+VIGIL is an AI-powered alert, voice assistant, message monitoring, auto-reply, webhook, and blockchain memory-vault mobile app.
+
+Core capabilities:
+
+- Auth with password or wallet login.
+- Real-time alerts over WebSocket.
+- Message feed and alert detail pages.
+- Voice assistant with wake word: "Vigil" / "Hey Vigil".
+- Speech-to-text command handling.
+- Native TTS responses.
+- Expected-message rules that speak important messages aloud.
+- Auto-reply draft and auto-send workflow.
+- Webhook registration and delivery-log UI.
+- Source connection management.
+- Monad vault batch display and verification.
+- Analytics dashboard.
+- Production-grade Android background behavior where feasible.
+
+---
+
+# 2. BACKEND — DO NOT REBUILD
+
+Use these existing backend endpoints.
+
+## Auth
+
+POST /api/auth/login
+Body:
+{
+  "password": "vigil"
+}
+Response:
+{
+  "token": "...",
+  "expires_at": "..."
+}
+
+POST /api/auth/nonce
+Body:
+{
+  "address": "0x..."
+}
+Response:
+{
+  "nonce": "...",
+  "address": "0x..."
+}
+
+POST /api/auth/wallet-login
+Body:
+{
+  "address": "...",
+  "signature": "...",
+  "nonce": "..."
+}
+Response:
+{
+  "token": "...",
+  "expires_at": "...",
+  "address": "..."
+}
+
+GET /api/auth/verify
+Header:
+Authorization: Bearer 
+Response:
+{
+  "ok": true,
+  "address": "..."
+}
+
+POST /api/auth/logout
+Header:
+Authorization: Bearer 
+Response:
+{
+  "ok": true
+}
+
+## Messages
+
+GET /api/messages
+GET /api/messages/{id}
+POST /api/messages
+
+## Sources
+
+GET /api/sources
+POST /api/sources/telegram/connect
+POST /api/sources/telegram/disconnect
+GET /api/sources/telegram/groups
+POST /api/sources/discord/connect
+POST /api/sources/discord/disconnect
+POST /api/sources/jina/connect
+POST /api/sources/jina/disconnect
+GET /api/sources/jina/profiles
+
+## Vault
+
+POST /api/vault/commit
+GET /api/vault/batches
+GET /api/vault/batches/{id}
+POST /api/vault/verify
+
+## TTS
+
+GET /api/tts/voices
+POST /api/tts/voice
+
+## Dashboard
+
+GET /api/dashboard/stats
+
+## Webhooks
+
+POST /api/webhooks/register
+DELETE /api/webhooks/{id}
+GET /api/webhooks
+
+## WebSocket
+
+ws://host:8002/ws
+
+Incoming alert format example:
+
+{
+  "type": "alert",
+  "source": "telegram",
+  "text": "message text",
+  "sender": "John",
+  "group_name": "Monad Devs",
+  "importance": 8
+}
+
+---
+
+# 3. IMPORTANT BACKEND LIMITATIONS
+
+The backend does NOT handle the following. The Flutter app must handle them locally where possible:
+
+- Wake word detection.
+- Speech-to-text.
+- Native TTS playback.
+- Background notification behavior.
+- Local expected-message rules.
+- Local auto-reply settings.
+- Contact resolution.
+- App-side webhook UI state.
+- Local drafts and command history.
+
+If an action cannot actually be completed because the backend endpoint is missing, implement the UI, local state, graceful error handling, and service abstraction. Never crash.
+
+Example:
+- WhatsApp native send may not be available through backend.
+- Implement a SendMessageService abstraction.
+- If platform dispatch is unsupported, show/speak:
+  "I could not send that message because this platform is not connected yet."
+
+---
+
+# 4. TECHNOLOGY REQUIREMENTS
+
+Use Flutter stable.
+
+Required packages:
+
+- flutter_riverpod
+- http
+- web_socket_channel
+- flutter_secure_storage
+- flutter_tts
+- speech_to_text
+- flutter_local_notifications
+- permission_handler
+- contacts_service
+- workmanager
+- fl_chart
+- intl
+- go_router
+- shared_preferences
+- connectivity_plus
+- url_launcher
+- crypto
+- uuid
+
+Optional but allowed if useful:
+
+- freezed
+- json_serializable
+- build_runner
+- equatable
+- logger
+
+Do not hardcode the production API URL. Use:
+
+String.fromEnvironment('API_BASE_URL')
+
+Support:
+
+--dart-define=API_BASE_URL=https://api.example.com
+
+---
+
+# 5. PRODUCTION ARCHITECTURE
+
+Use clean architecture:
+
+lib/
+  main.dart
+  app.dart
+
+  core/
+    config/
+      app_config.dart
+      environment.dart
+    constants/
+      app_colors.dart
+      app_text_styles.dart
+      app_assets.dart
+    errors/
+      app_exception.dart
+      failure.dart
+    network/
+      api_client.dart
+      auth_interceptor.dart
+      websocket_client.dart
+      connectivity_service.dart
+    storage/
+      secure_storage_service.dart
+      preferences_service.dart
+    permissions/
+      permission_service.dart
+    router/
+      app_router.dart
+    theme/
+      app_theme.dart
+    widgets/
+      app_card.dart
+      app_button.dart
+      loading_state.dart
+      empty_state.dart
+      error_state.dart
+      glass_container.dart
+      importance_badge.dart
+
+  features/
+    auth/
+      data/
+        auth_api.dart
+        auth_repository_impl.dart
+      domain/
+        auth_repository.dart
+        auth_models.dart
+      presentation/
+        sign_in_screen.dart
+        onboarding_screen.dart
+        splash_screen.dart
+        auth_controller.dart
+
+    dashboard/
+      data/
+      domain/
+      presentation/
+
+    alerts/
+      data/
+      domain/
+      presentation/
+
+    voice/
+      data/
+      domain/
+      presentation/
+
+    expected/
+      data/
+      domain/
+      presentation/
+
+    auto_reply/
+      data/
+      domain/
+      presentation/
+
+    sources/
+      data/
+      domain/
+      presentation/
+
+    vault/
+      data/
+      domain/
+      presentation/
+
+    webhooks/
+      data/
+      domain/
+      presentation/
+
+    analytics/
+      data/
+      domain/
+      presentation/
+
+    settings/
+      data/
+      domain/
+      presentation/
+
+  services/
+    tts_service.dart
+    speech_service.dart
+    wake_word_service.dart
+    contact_resolution_service.dart
+    command_parser_service.dart
+    command_executor_service.dart
+    foreground_service.dart
+    notification_service.dart
+    auto_reply_service.dart
+    expected_message_service.dart
+    webhook_local_filter_service.dart
+
+  models/
+    message.dart
+    alert.dart
+    source.dart
+    vault_batch.dart
+    tts_voice.dart
+    webhook.dart
+    expected_rule.dart
+    auto_reply_config.dart
+    command_intent.dart
+
+  providers/
+    global_providers.dart
+
+assets/
+  images/
+  icons/
+  animations/
+
+android/
+ios/
+
+test/
+integration_test/
+
+---
+
+# 6. STATE MANAGEMENT
+
+Use Riverpod.
+
+Rules:
+
+- No business logic inside widgets.
+- Use StateNotifier / AsyncNotifier / Notifier providers.
+- Every screen must support:
+  - loading state
+  - empty state
+  - error state
+  - loaded state
+- Network errors must show retry actions.
+- Auth state must be global.
+- WebSocket alert stream must be global.
+- Voice state must be global.
+- Settings must persist locally.
+
+---
+
+# 7. NETWORKING REQUIREMENTS
+
+Implement ApiClient around package:http.
+
+Features:
+
+- base URL from dart-define.
+- JSON encoding/decoding.
+- Authorization: Bearer  on authenticated calls.
+- 10-second timeout by default.
+- Typed exceptions:
+  - UnauthorizedException
+  - NetworkException
+  - ServerException
+  - ValidationException
+  - UnknownException
+
+401 behavior:
+
+The given backend has no refresh-token endpoint.
+
+Therefore:
+- On 401, call /api/auth/verify once if useful.
+- If invalid, clear secure token.
+- Redirect to sign-in.
+- Do NOT fake token refresh.
+- Structure the code so a future refresh endpoint can be added easily.
+
+WebSocket:
+
+- Connect after authentication.
+- Auto-reconnect with exponential backoff.
+- Stop reconnecting after logout.
+- Parse alert payloads safely.
+- Store latest alerts in memory and local preferences if needed.
+- Show local notification for high-importance alerts.
+
+---
+
+# 8. SECURITY REQUIREMENTS
+
+- Store token only in flutter_secure_storage.
+- Do not log auth tokens.
+- Do not log full private user messages in release mode.
+- Do not hardcode secrets.
+- Use HTTPS for API_BASE_URL in production.
+- Validate webhook URLs before submit.
+- Do not store wallet signatures after login.
+- Add Android network security config only if needed for local development.
+- Production build must not allow cleartext HTTP unless explicitly configured for debug.
+
+---
+
+# 9. THEME
+
+Use a premium dark glassmorphism theme.
+
+Colors:
+
+Background: #0d0d14
+Primary: #00FF41
+Secondary: #FFD700
+Surface: rgba(255,255,255,0.03)
+Border: rgba(255,255,255,0.06)
+Text: rgba(255,255,255,0.85)
+Muted: rgba(255,255,255,0.25)
+Danger: #ff4d4d
+
+Platform colors:
+
+Telegram: #1a6bff
+Discord: #5865F2
+Instagram: #E4405F
+WhatsApp: #25D366
+
+Typography:
+
+- Headings: Outfit semi-bold.
+- Body: Outfit regular.
+- Code: JetBrains Mono.
+
+If fonts are not available locally, configure pubspec assets and include fallback behavior.
+
+Visual requirements:
+
+- Glass cards.
+- Neon green glow for active states.
+- Smooth micro-animations.
+- Bottom nav:
+  - Home
+  - Alerts
+  - Voice
+  - Vault
+  - Settings
+
+---
+
+# 10. SCREENS TO BUILD
+
+Build all 15 screens.
+
+## 1. Splash Screen
+
+- Animated green glowing V logo.
+- Title: VIGIL.
+- Tagline: never miss what matters.
+- Check stored auth token.
+- If valid, go home.
+- If first launch, go onboarding.
+- Else go sign-in.
+
+## 2. Onboarding
+
+Three pages:
+
+1. Notification Listener — "Monitors all your apps"
+2. AI Voice Alerts — "322 voices, 100+ languages"
+3. Memory Vault — "Stored forever on Monad blockchain"
+
+Controls:
+
+- Dot indicators.
+- Skip.
+- Next.
+- Get Started.
+
+Persist onboarding completion.
+
+## 3. Sign In
+
+- Logo and tagline.
+- Connect MetaMask button.
+- Divider: or.
+- Password field.
+- Sign In button.
+- Create account link.
+- Network badge: Monad Testnet.
+
+Password login must call:
+
+POST /api/auth/login
+
+Wallet login UI should be implemented. If direct MetaMask mobile integration is not fully available, show graceful placeholder with service abstraction.
+
+## 4. Home Dashboard
+
+- Dynamic greeting.
+- Stat cards:
+  - Alerts
+  - Sources
+  - Vault
+  - Replies
+- Priority Alerts section showing top 4 by importance.
+- Floating microphone action button.
+
+## 5. Alerts Feed
+
+- Filter chips by platform.
+- Infinite scroll if API supports pagination.
+- Pull to refresh.
+- Alert cards:
+  - source
+  - sender
+  - preview
+  - importance
+  - timestamp
+- Swipe actions:
+  - commit to vault
+  - dismiss locally
+
+## 6. Alert Detail
+
+- Full message.
+- Source.
+- Sender.
+- Group.
+- Importance.
+- AI Reply Draft card:
+  - Edit
+  - Send
+  - Auto-send indicator
+- Actions:
+  - Reply
+  - Commit to Vault
+  - Mute
+  - Add Expected Rule
+- Conversation thread placeholder if unavailable.
+- TTS speaking waveform indicator.
+
+## 7. Voice Command Panel
+
+- Wake word toggle.
+- Listening waveform.
+- Manual microphone button.
+- Command chips:
+  - Read messages
+  - Send WhatsApp
+  - Mute
+  - Status
+- Command history.
+- Stats:
+  - commands today
+  - last command
+
+## 8. Expected Messages
+
+- List expected-message rules.
+- Each rule:
+  - contact or keyword
+  - platform
+  - importance threshold
+  - schedule
+  - active toggle
+- Add rule flow:
+  - contact/keyword
+  - platform
+  - threshold
+  - schedule
+  - save
+- Voice setup guide.
+
+Persist rules locally unless backend endpoint is later added.
+
+## 9. Sources
+
+- List platform connection statuses from /api/sources.
+- Connected:
+  - green dot
+  - Active
+- Disconnected:
+  - gray dot
+- Connect New Source button.
+
+## 10. Connect Source
+
+Grid:
+
+- Telegram
+- Discord
+- Instagram
+- WhatsApp Business
+- Gmail
+- Twitter/X
+- LinkedIn
+
+For supported backend endpoints:
+- Telegram connect/disconnect.
+- Discord connect/disconnect.
+- Jina profile connect/disconnect for Twitter/Facebook/LinkedIn-style profiles.
+
+Unsupported platforms should show:
+"Coming soon" or "Requires backend support."
+
+## 11. Memory Vault
+
+- Network: Monad Testnet.
+- Contract address if returned by backend or configured placeholder.
+- Stats:
+  - Batches
+  - Messages
+  - MON spent
+- Commit Batch button calling /api/vault/commit.
+- Batch list:
+  - batch number
+  - message count
+  - time
+  - tx hash
+  - explorer link
+
+## 12. Voice Selector
+
+- Fetch voices from /api/tts/voices.
+- Current voice.
+- Preview button using flutter_tts.
+- Filters:
+  - locale
+  - gender
+  - type
+- Search list.
+- Selecting voice calls /api/tts/voice and updates local TTS config.
+
+## 13. Webhooks
+
+Use backend endpoints:
+
+GET /api/webhooks
+POST /api/webhooks/register
+DELETE /api/webhooks/{id}
+
+Screen:
+
+- Registered webhook cards.
+- Add.
+- Edit UI if backend supports update; otherwise implement delete + recreate.
+- Delete.
+- Test button:
+  - if backend has no test endpoint, simulate local validation and show "Test endpoint not available."
+- Delivery log UI:
+  - persist local display placeholder if backend does not return logs.
+
+Webhook form:
+
+- name
+- URL
+- optional HMAC secret
+- filters:
+  - platforms
+  - minimum importance
+  - sender regex
+  - keyword
+- events:
+  - new_message
+  - alert_triggered
+  - batch_committed
+
+Validate URLs.
+
+## 14. Analytics
+
+- Summary cards.
+- Messages by source bar chart.
+- Alerts trend 7-day chart.
+- Importance distribution chart.
+- Auto-replies sent count.
+
+Use /api/dashboard/stats where possible.
+Use local fallback values if missing fields.
+
+## 15. Settings
+
+Include:
+
+- Server URL display from dart-define.
+- Read Aloud toggle.
+- Vibrate toggle.
+- Auto-Connect toggle.
+- Wake Word toggle.
+- Importance threshold slider.
+- Auto-Reply master toggle.
+- Reply tone selector.
+- Expected messages default schedule.
+- Notification permission status.
+- Microphone permission status.
+- Battery optimization status where available.
+- Account:
+  - wallet address if available
+  - disconnect/logout
+- About:
+  - version 1.0.0
+
+---
+
+# 11. VOICE ASSISTANT REQUIREMENTS
+
+Wake word:
+
+- "Vigil"
+- "Hey Vigil"
+
+Implement WakeWordService.
+
+Use speech_to_text as fallback wake-word engine.
+
+Android production behavior:
+
+- Request microphone permission.
+- Request notification permission.
+- Use foreground notification concept:
+  "Vigil is listening"
+- Use flutter_local_notifications for persistent notification where possible.
+- Use Workmanager for background tasks where appropriate.
+- Add Android permission declarations.
+
+Important note:
+
+Full always-on wake word while locked may require native Android service / platform channel and device-specific behavior. Implement the Dart-side service abstraction and Android configuration. If a native hotword API is not fully implemented, provide a clear TODO in the Android service layer and keep the app functional with foreground listening fallback.
+
+Wake word flow:
+
+1. User says "Hey Vigil".
+2. App vibrates briefly if enabled.
+3. App plays short TTS:
+   "I'm listening."
+4. Record speech until silence.
+5. Convert speech to text.
+6. Parse command.
+7. Execute command.
+8. Speak short confirmation.
+9. Return to standby.
+
+Voice command examples to support:
+
+Send:
+- "Send a WhatsApp message to Mom saying I'll be home for dinner"
+- "Tell John on Telegram: I'm on my way"
+- "Reply to Sarah on WhatsApp: sounds great, see you at 8"
+- "Send a group message to the dev team on Telegram: meeting at 3pm"
+- "WhatsApp Mom: I love you"
+- "Text David on Telegram: the deal is done"
+- "Send an email to team@company.com: project update attached"
+
+Read:
+- "Read my new messages"
+- "What did Mom say?"
+- "Read the most important message"
+- "Any urgent messages?"
+- "Read alerts from Telegram"
+- "What's new on WhatsApp?"
+- "Summarize my unread messages"
+
+Control:
+- "Stop reading"
+- "Be quiet"
+- "Mute alerts"
+- "Unmute alerts"
+- "What's my status?"
+- "Connect to server"
+- "Disconnect"
+- "Turn off wake word"
+- "Enable wake word"
+
+Vault:
+- "Commit important messages to vault"
+- "How many batches are in the vault?"
+- "Show my vault"
+
+Webhook:
+- "Add webhook"
+- "Register webhook"
+- "List my webhooks"
+- "Remove webhook for name"
+- "Test webhook name"
+
+General:
+- "What can you do?"
+- "Help"
+- "Who am I talking to?"
+- "What's my wallet address?"
+- "Change my voice"
+
+Command parser:
+
+Create CommandParserService that extracts:
+
+- action
+- platform
+- recipient
+- message text
+- importance threshold if present
+- webhook URL if present
+- keyword if present
+
+Use deterministic regex/rule-based parsing first.
+Do not require cloud NLP.
+
+Command executor:
+
+Create CommandExecutorService.
+
+It should:
+
+- call relevant repository/service
+- update UI state
+- speak confirmation
+- handle unsupported actions gracefully
+
+Response style:
+
+- short
+- clear
+- natural
+
+Examples:
+
+"Message sent to Mom on WhatsApp."
+"I found three contacts named John. Which one?"
+"I couldn't send that message. Your phone might be offline."
+"You have two urgent Telegram alerts."
+"I committed the latest important messages to the vault."
+
+---
+
+# 12. CONTACT RESOLUTION
+
+Use contacts_service.
+
+Implement ContactResolutionService.
+
+Features:
+
+- Sync phone contacts with permission.
+- Search by display name.
+- Support aliases locally:
+  - Mom
+  - Dad
+  - Work
+- If ambiguous, ask follow-up:
+  "I found 3 contacts named John. Which one?"
+- Store user selection hints locally.
+
+If contact permission is denied:
+
+- show permission CTA
+- voice says:
+  "I need contact permission to find that person."
+
+---
+
+# 13. AUTO-REPLY ENGINE
+
+Create AutoReplyConfig model:
+
+- enabled
+- per-platform mode:
+  - off
+  - replyAll
+  - importanceAbove
+- threshold 1-10
+- autoSend enabled/disabled
+- tone:
+  - professional
+  - casual
+  - friendly
+  - concise
+  - custom
+- custom prompt
+- business hours
+- quiet hours
+
+Incoming WebSocket alert flow:
+
+1. Alert arrives.
+2. Check auto-reply config.
+3. If disabled, do nothing.
+4. If source disabled, do nothing.
+5. If importance below threshold, do nothing.
+6. Generate local draft.
+
+Because no backend endpoint for LLM generation is listed, implement draft generation as a local placeholder service with clean abstraction:
+
+AutoReplyService.generateDraft(Alert alert, AutoReplyConfig config)
+
+Return simple tone-based draft like:
+
+Professional:
+"Thanks for the update. I’ll review this and get back to you shortly."
+
+Casual:
+"Thanks! I’ll check it out soon."
+
+Friendly:
+"Thanks for letting me know! I’ll take a look."
+
+Concise:
+"Received. I’ll review."
+
+If future backend endpoint is added, the service can call it.
+
+Auto-send behavior:
+
+- If autoSend is false:
+  - show draft card.
+- If autoSend is true:
+  - show 3-second countdown.
+  - allow cancel.
+  - if not cancelled, call SendMessageService.
+  - if send unsupported, keep as draft and show error.
+
+---
+
+# 14. EXPECTED MESSAGES
+
+Create ExpectedRule model:
+
+- id
+- name
+- type:
+  - sender
+  - keyword
+  - platform
+  - importance
+- sender
+- keyword
+- platforms
+- minImportance
+- schedule
+- enabled
+- readAloud
+- createdAt
+
+Expected message behavior:
+
+When WebSocket alert arrives:
+
+1. Evaluate all enabled rules.
+2. If a rule matches:
+   - show high-priority local notification.
+   - if readAloud is enabled:
+     - speak:
+       "Urgent message from Mom on WhatsApp: Call me when you get this."
+3. Allow voice reply after speaking if wake/listen mode is enabled.
+
+Persist expected rules locally using shared_preferences as JSON.
+
+---
+
+# 15. WEBHOOK INTEGRATION
+
+Backend manages registration/list/delete.
+
+Flutter app must provide UI and validation.
+
+Webhook payload reference:
+
+{
+  "event": "new_message",
+  "source": "telegram",
+  "sender": "John Doe",
+  "text": "Hey, check out this grant opportunity",
+  "importance": 8,
+  "group": "Monad Devs",
+  "timestamp": "2026-07-29T01:23:45Z",
+  "platform_message_id": "12345",
+  "webhook_id": "wh_abc123"
+}
+
+Webhook UI:
+
+- list cards
+- add form
+- edit form where possible
+- delete confirmation
+- test button
+- filter display
+- last triggered display if returned by API
+- local fallback if not returned
+
+Voice controls:
+
+- "Hey Vigil, add webhook: https://example.com/hook"
+- "Hey Vigil, list my webhooks"
+- "Hey Vigil, remove webhook for n8n"
+- "Hey Vigil, test webhook n8n"
+
+---
+
+# 16. ANDROID SETUP REQUIREMENTS
+
+Configure AndroidManifest.xml with necessary permissions:
+
+- INTERNET
+- RECORD_AUDIO
+- POST_NOTIFICATIONS for Android 13+
+- FOREGROUND_SERVICE
+- FOREGROUND_SERVICE_MICROPHONE where required
+- WAKE_LOCK
+- RECEIVE_BOOT_COMPLETED optional
+- READ_CONTACTS
+- VIBRATE
+- ACCESS_NETWORK_STATE
+
+Implement notification channel:
+
+- id: vigil_foreground
+- name: Vigil Listening Service
+- importance: low
+- text: Vigil is listening
+
+Implement another channel:
+
+- id: vigil_alerts
+- name: Vigil Alerts
+- importance: high
+
+Battery optimization:
+
+- Ask user to disable battery optimization on first launch or settings screen if necessary.
+- Do not repeatedly nag.
+
+Boot behavior:
+
+- Optional start-on-boot toggle.
+- Default off unless user enables.
+
+---
+
+# 17. PERMISSIONS UX
+
+Create PermissionService.
+
+Request only when needed.
+
+Permissions:
+
+- Microphone for voice.
+- Contacts for contact resolution.
+- Notifications for alerts.
+- Battery optimization exemption for background listening.
+- Phone notification/listener permission only if implemented natively.
+
+Each permission screen must explain why it is needed.
+
+If denied, app must continue with reduced functionality.
+
+---
+
+# 18. LOCAL PERSISTENCE
+
+Use flutter_secure_storage for:
+
+- auth token
+- token expiry
+- wallet address if sensitive
+
+Use shared_preferences for:
+
+- onboarding completed
+- settings
+- auto-reply config
+- expected rules
+- command history
+- selected voice cache
+- local dismissed alert ids
+
+---
+
+# 19. ERROR HANDLING
+
+Every repository method must return typed results or throw typed exceptions.
+
+UI must never expose raw stack traces.
+
+Show friendly messages:
+
+- "Could not connect to server."
+- "Your session expired. Please sign in again."
+- "This feature needs microphone permission."
+- "No messages found."
+- "Webhook URL is invalid."
+
+Add retry buttons where appropriate.
+
+---
+
+# 20. LOGGING
+
+Use debug logging only in debug mode.
+
+Never log:
+
+- tokens
+- signatures
+- full private message bodies in release
+- webhook secrets
+
+---
+
+# 21. TESTING REQUIREMENTS
+
+Add tests for:
+
+- command parser
+- expected message rule matcher
+- auto-reply config matcher
+- API client error handling
+- auth repository token storage
+- webhook URL validation
+
+Minimum test files:
+
+test/
+  command_parser_service_test.dart
+  expected_message_service_test.dart
+  auto_reply_service_test.dart
+  webhook_validation_test.dart
+  auth_repository_test.dart
+
+---
+
+# 22. BUILD QUALITY REQUIREMENTS
+
+The app must pass:
+
+flutter analyze
+flutter test
+
+No unused files.
+No dead imports.
+No hardcoded localhost in production code.
+No print statements in production services.
+No backend code.
+
+---
+
+# 23. RELEASE SETUP
+
+Create or document:
+
+README.md with:
+
+- overview
+- requirements
+- install steps
+- environment variables
+- running dev build
+- building release APK
+- permissions explanation
+- known platform limitations
+- backend URL setup
+
+Add example commands:
+
+flutter pub get
+
+flutter run \
+  --dart-define=API_BASE_URL=https://api.yourdomain.com
+
+flutter build apk --release \
+  --dart-define=API_BASE_URL=https://api.yourdomain.com
+
+flutter build appbundle --release \
+  --dart-define=API_BASE_URL=https://api.yourdomain.com
+
+Production checklist:
+
+- API_BASE_URL points to HTTPS backend.
+- Android app id is set.
+- App icon configured.
+- Notification icon configured.
+- Release signing configured.
+- ProGuard/R8 does not break plugins.
+- Microphone and notification permissions tested.
+- Token logout tested.
+- WebSocket reconnect tested.
+- 401 session expiry tested.
+
+---
+
+# 24. UI POLISH
+
+Implement reusable components:
+
+- AppScaffold
+- GlassCard
+- NeonButton
+- PlatformBadge
+- ImportanceBadge
+- StatCard
+- AlertCard
+- EmptyState
+- ErrorState
+- LoadingSkeleton
+- VoiceWaveform
+- GlowLogo
+- ConfirmDialog
+
+Animations:
+
+- Splash logo glow.
+- Listening waveform.
+- Button press scale.
+- Alert card fade/slide.
+- Green glow when wake word is active.
+
+---
+
+# 25. ACCEPTANCE CRITERIA
+
+The app is complete when:
+
+1. It launches without crashing.
+2. Splash checks auth and routes correctly.
+3. Onboarding appears only first launch.
+4. Password login works with /api/auth/login.
+5. Token is securely stored.
+6. Authenticated requests send Bearer token.
+7. 401 clears auth and routes to sign-in.
+8. Dashboard loads stats.
+9. Alerts feed loads messages.
+10. Alert detail displays full message.
+11. WebSocket receives alerts and updates UI.
+12. Local notification appears for important alert.
+13. TTS can speak alert text.
+14. Voice command panel can listen and parse commands.
+15. Wake word toggle persists.
+16. Expected rules can be created, toggled, matched, and persisted.
+17. Auto-reply config can be edited and persisted.
+18. Auto-reply draft appears for matching alerts.
+19. Sources screen calls source endpoints.
+20. Vault screen lists batches and can commit.
+21. TTS voice selector lists voices and sets current voice.
+22. Webhooks can be listed, registered, and deleted.
+23. Analytics charts render.
+24. Settings toggles persist.
+25. App builds release APK.
+
+---
+
+# 26. IMPLEMENTATION ORDER
+
+Build in this order:
+
+1. Flutter project setup.
+2. Theme and routing.
+3. Core network/client/storage/error layers.
+4. Auth flow.
+5. Splash/onboarding/sign-in.
+6. Main app shell and bottom navigation.
+7. Dashboard.
+8. Alerts feed/detail.
+9. WebSocket service.
+10. Local notifications.
+11. TTS service.
+12. Speech/wake-word service.
+13. Command parser/executor.
+14. Expected messages.
+15. Auto-reply config and draft cards.
+16. Sources.
+17. Vault.
+18. Voice selector.
+19. Webhooks.
+20. Analytics.
+21. Settings.
+22. Android permissions/background setup.
+23. Tests.
+24. README and production checklist.
+25. Final analyze/test/build cleanup.
+
+---
+
+# 27. FINAL DELIVERABLE
+
+Return a complete Flutter project.
+
+Do not return explanations only.
+Do not build backend code.
+Do not remove required features.
+If platform limitations exist, implement graceful fallback and document them in README.md.
+
+The project must be ready for:
+
+flutter build apk --debug
+
+and production-ready for:
+
+flutter build apk --release --dart-define=API_BASE_URL=https://api.yourdomain.com
+```

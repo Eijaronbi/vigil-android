@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html>
+<head><style>
+  body { width: 320px; padding: 12px; font-family: -apple-system, sans-serif; background: #111; color: #f5f5f0; }
+  h2 { margin: 0 0 8px; font-size: 16px; }
+  .status { display: flex; align-items: center; gap: 6px; margin-bottom: 12px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; }
+  .dot.online { background: #2ecc71; }
+  .dot.offline { background: #e74c3c; }
+  .alert { background: #1a1a1a; padding: 8px; border-radius: 4px; margin-bottom: 6px; font-size: 13px; }
+  .btn { width: 100%; padding: 8px; background: #a78bfa; color: #070708; border: none; border-radius: 4px; cursor: pointer; font-weight: 600; margin-top: 6px; }
+  label { display: block; font-size: 12px; color: #aaa; margin: 8px 0 2px; }
+  input { width: 100%; box-sizing: border-box; padding: 6px; border: 1px solid #333; border-radius: 4px; background: #1a1a1a; color: #f5f5f0; font-size: 13px; }
+  .saved { color: #2ecc71; font-size: 12px; margin-top: 4px; min-height: 18px; }
+  .saved.error { color: #ef4444; }
+  .option { display: flex; align-items: flex-start; gap: 8px; margin-top: 10px; font-size: 12px; color: #ccc; }
+  .option input { width: auto; margin-top: 2px; }
+  .help { color: #777; font-size: 11px; line-height: 1.4; margin-top: 3px; }
+</style></head>
+<body>
+  <h2>Vigil</h2>
+  <div class="status"><span class="dot offline" id="status-dot"></span><span id="status-text">Disconnected</span></div>
+
+  <label>Vigil backend URL</label>
+  <input type="url" id="backend-url" placeholder="https://vigil.example.com" />
+  <label>Auth token</label>
+  <input type="password" id="auth-token" placeholder="Required JWT token" />
+  <div class="help">Required so dashboard reads and extension ingestion use the same authenticated session.</div>
+  <label class="option"><input type="checkbox" id="auto-reply" /><span>Auto-send generated replies<div class="help">Off by default. When off, Vigil only drafts replies for review.</div></span></label>
+  <button class="btn" id="save-config">Save config</button>
+  <div id="saved" class="saved"></div>
+
+  <div id="alerts"><div class="alert" style="color:#666;">No recent alerts</div></div>
+  <button class="btn" id="check-now">Check Messages</button>
+  <script src="popup.js"></script>
+</body>
+</html>

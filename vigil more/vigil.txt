@@ -1,0 +1,515 @@
+VIGIL — Product & Architecture Document
+========================================
+Last updated: 2026-08-17 (voice/UX changes + test-device constraints)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+FINAL BUSINESS MODEL (Confirmed)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Vigil is two things:
+
+A) **Product: Vigil Dashboard** — multi-tenant monitoring + auto-reply
+   - Clients bring their own WhatsApp Cloud API credentials
+   - Clients bring their own Telegram bot token
+   - Clients bring their own Gmail OAuth
+   - All stored per-user in the database (already in User model)
+   - No Meta verification for us — client handles their own
+   - Clients pay monthly for the platform
+
+B) **API: Vigil Voice Service** — STT/TTS as a standalone API
+   - Voice-to-text endpoint that any network/creator can use
+   - Text-to-speech endpoint for alerts
+   - Charged per minute / per request
+   - Integrates with Telegram bots, Discord, custom apps, etc.
+   - Documented REST API
+
+Architecture:
+```
+Client's WhatsApp Cloud API → Vigil (per-user creds) → Client's customers
+Client's Telegram Bot      → Vigil (per-user creds) → Client's groups
+Client's Gmail OAuth       → Vigil (per-user creds) → Client's inbox
+
+Third-party apps → Vigil Voice API → STT/TTS (paid per-call)
+```
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+1. PRODUCT OVERVIEW
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Vigil is an AI-powered unified monitoring and auto-reply assistant.
+Monitors Telegram, WhatsApp, Gmail, RSS in real-time.
+Classifies every message by importance (0-10) using LLM.
+Auto-replies to high-importance messages.
+Reads alerts aloud via TTS.
+Voice-controlled queries via native Android app.
+
+Pitch: "Never miss what matters."
+Single operator model: Airnomics runs Vigil, clients connect to it.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+2. BUSINESS MODEL
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Two products:
+
+A) Vigil Business (B2B)
+   - Cloud API = one Airnomics WhatsApp Business number
+   - Clients add Airnomics number to their groups
+   - Auto-replies appear as "Airnomics" with user attribution
+   - Monitoring + auto-reply + alerts
+
+B) Vigil Personal (B2C)
+   - Android companion app with NotificationListenerService
+   - Reads all DMs and groups from the user's phone
+   - Silent monitoring — never sends replies as user
+   - User replies normally from their own WhatsApp
+   - Alerts + history + analytics
+
+C) Pricing (future):
+   - Free: Telegram monitoring + basic alerts
+   - $19/mo Personal: Android app + full DM coverage
+   - $49/mo Business: WhatsApp Cloud + Telegram + email alerts
+   - $99/mo Pro: All sources + priority support + higher limits
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+3. WHAT'S ALREADY BUILT
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Backend (FastAPI, Railway):
+- Telegram watcher (MTProto polling) — reads groups, auto-reply
+- WhatsApp Cloud API — webhook receiver, reply sender, signature check
+- Gmail watcher (IMAP OAuth 2.0) — inbox polling
+- RSS watcher — feed polling
+- Discord watcher — exists, needs config
+- LLM classification — scores messages 0-10
+- SSE + WebSocket — real-time push
+- TTS (Text-to-Speech) — reads alerts aloud
+- 5 auth methods (wallet, google, github, admin, email)
+- Rate limiting + security headers + CORS whitelist
+- JWT sessions (72h expiry)
+
+Database (SQLite / SQLAlchemy):
+- User model with per-user WhatsApp/Gmail tokens
+- Message model (sender, text, importance, source, group)
+- Group model (name, reply_enabled toggle)
+- Source model (type, config JSON)
+
+Frontend (app.html + index.html):
+- Login page with 5 tabs + inline SVG logos
+- Dashboard with stats + live feed
+- Sources page with 8 connectors + detail + wizard
+- Messages page with filter chips
+- AI chat interface
+- Settings page with toggles
+- 10 visual theme variations
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+4. ARCHITECTURE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Data Flow:
+  Sources (Telegram/WhatsApp/Gmail/RSS/X/Web)
+    → Webhooks / Polling
+    → Ingress Queue
+    → LLM Classification (GPT-4o)
+    → Store in SQLite
+    → SSE/WS push to dashboard
+    → [if ≥7] Auto-reply or Alert
+
+Authentication Flow:
+  Login (Wallet/Google/GitHub/Admin/Email)
+    → JWT Token (72h)
+    → Session stored in localStorage
+    → Bearer header on API calls
+
+Deployment:
+  Railway.app (hypercorn + nginx)
+  Single Docker container
+  SQLite on persistent volume
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+5. WHAT NEEDS TO BE BUILT (by priority)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+P0 — Must ship:
+[ ] Summary/query endpoint — "check the sales group, what happened today?"
+    → Query messages by group + date range
+    → LLM summarizes with who said what
+[ ] Keep-alive cron — Railway free tier sleeps
+
+P1 — Should ship:
+[ ] Voice input — Web Speech API → chat input (unlocked only)
+[ ] Native Android app skeleton
+    → NotificationListenerService for reading all WhatsApp DMs
+    → Foreground Service (persistent)
+    → Wake word detection (Porcupine/Snowboy)
+    → STT pipeline (Google Speech / whisper.cpp)
+[ ] Audio alert on dashboard for ≥9 messages
+
+P2 — Polish:
+[ ] Config API — write source settings from frontend wizard to backend
+[ ] Per-group reply threshold config UI
+[ ] Message search across all sources
+[ ] Usage metering for client billing
+[ ] Multi-user routing — different Cloud API creds per client
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+6. WHATSAPP CLOUD API CONSTRAINTS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+- One business number per Meta Business Account
+- Business number must be Meta-verified (tax docs, 1-5 days)
+- Display name must be Meta-approved
+- Only sees messages TO the business number or IN groups it's a member of
+- No access to historical messages (forward-only from webhook setup)
+- No access to personal DMs between other people
+- Sender is always the business name — cannot be changed
+- 1,000 free conversations/month; $0.005-0.045/msg after
+- Signature validation via X-Hub-Signature-256
+- Webhook callback URL must be HTTPS
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+7. TELEGRAM CONSTRAINTS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+- Bot uses Bot API — always sends as bot name
+- No impersonation of users
+- Bot must be added to group by admin (bot only sees groups it's added to)
+- Bot sees all messages in groups it's in
+- Bot CANNOT see user's personal DMs unless user messages bot first
+- Free, no verification needed, no business registration
+- Bot token created in 30 seconds via @BotFather
+- Each user brings their own bot token — stored per-user in DB
+- No OAuth/grant permission flow for Telegram (unlike Gmail)
+- Bot tokens are the only way — userbots (Telethon/Pyrogram) violate ToS and risk bans
+
+Auto-reply format (message body includes attribution):
+  BotName [sender]
+  From @priya [9/10]: "message" → Acknowledged. Routing to legal.
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+- Bot uses Bot API — always sends as bot name
+- No impersonation of users
+- Bot must be added to group by admin
+- Bot sees all messages in groups it's in
+- Free, no verification needed
+- Bot token created in 30 seconds via @BotFather
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+8. PERSONAL MONITORING STRATEGY
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Meta ToS restricts browser-based WhatsApp access. Options:
+
+1) Android NotificationListenerService (legal via OS permissions)
+   - Reads 200-300 char notification texts
+   - Works even when phone is locked
+   - Cannot see full message history (only from app install onward)
+   - Cannot send replies as the user
+   - Android only — iOS has no equivalent
+
+2) Chrome extension (DOM scraping) — still against ToS but lower risk
+
+3) whatsapp-web.js (headless Chrome) — highest risk, gets banned
+
+Strategy: Use Android app for monitoring + Cloud API for replies.
+User installs companion app → Vigil sees every DM notification on their phone
+→ User says "Hey Vigil, reply to Priya" → Vigil uses its own Cloud API
+to send the reply as Airnomics (or user copies text and replies manually).
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+9. VOICE / SIRI-LIKE FEATURES
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Done:
+- TTS endpoint: reads high-importance messages aloud
+- Triggered by SSE event when message ≥ threshold
+
+To build for voice queries (locked, hands-free):
+- Android app with foreground service (keeps running)
+- Wake word engine: Porcupine (offline, free, 50KB)
+- STT: Google Speech Recognition API or whisper.cpp
+- Intent: "Check the sales group" → query DB → LLM summarize → TTS reply
+- Intent: "Reply to Priya" → STT reply text → Cloud API send → TTS confirm
+
+Not possible:
+- iOS background voice (system restriction)
+- Web app voice when locked (browser restriction)
+- Reply from user's own number via API (Meta restriction)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+10. KNOWN SECURITY ISSUES (all fixed)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+[CRITICAL] CORS allow_origins=["*"] + allow_credentials=True → Fixed
+[HIGH] WhatsApp webhook no signature check → Fixed
+[HIGH] Auth endpoints no rate limiting → Fixed
+[MEDIUM] JWT key < 32 bytes → Warning added
+[MEDIUM] No account lockout → Fixed (5 fails = 5 min lock)
+[MEDIUM] IP-based rate limiter bypassable → Mitigated
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+11. DEPLOYMENT
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Hosting: Railway.app (current)
+URL: https://vigil-monitor-production.up.railway.app
+Server: hypercorn (ASGI) behind nginx
+Database: SQLite (persistent volume)
+Restart: Auto on crash (Railway default)
+Sleep: Free tier sleeps after inactivity — need keep-alive or $5/mo
+
+Env vars needed:
+  JWT_SECRET_KEY=<32+ byte key>
+  AUTH_PASSWORD=<admin master password>
+  BOT_TOKEN=<Telegram bot token>
+  WHATSAPP_ACCESS_TOKEN=<Meta temporary or permanent token>
+  WHATSAPP_PHONE_NUMBER_ID=<Meta phone number ID>
+  WHATSAPP_VERIFY_TOKEN=<your verify token>
+  WHATSAPP_APP_SECRET=<Meta app secret>
+  GMAIL_EMAIL=<email>
+  GMAIL_PASSWORD=<app password>
+  JINA_API_KEY=<Jina reader key>
+  RAILWAY_PUBLIC_DOMAIN=<railway URL>
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+12. APP HTML VARIATIONS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+/mnt/sdcard/Hackathon/app.html                  — Original design (48KB)
+/mnt/sdcard/Hackathon/app-cyberpunk.html         — Neon pink/cyan on black
+/mnt/sdcard/Hackathon/app-minimal-light.html     — White/gray, clean
+/mnt/sdcard/Hackathon/app-terminal.html          — Green phosphor CRT
+/mnt/sdcard/Hackathon/app-glass.html             — Frosted glass blur
+/mnt/sdcard/Hackathon/app-corporate.html         — Navy/blue professional
+/mnt/sdcard/Hackathon/app-synthwave.html         — Purple/pink retro
+/mnt/sdcard/Hackathon/app-brutalist.html         — High contrast B&W
+/mnt/sdcard/Hackathon/app-forest.html            — Olive/sage organic
+/mnt/sdcard/Hackathon/app-matrix.html            — Black/green rain
+/mnt/sdcard/Hackathon/app-neumorph.html          — Soft light shadows
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+13. INSTAGRAM — Planned Integration
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Two paths:
+
+A) Android NotificationListener (free tier)
+   - Catches incoming DM notifications in real-time
+   - Extracts: sender name, ~200 chars preview
+   - One-way (read-only, no reply)
+   - Legal via OS permissions
+
+B) Instagram Messaging API (paid tier, business only)
+   - Requires Meta Business Account + Instagram Business/Creator account
+   - Read + reply to DMs (customer service use case)
+   - Same Meta verification as WhatsApp Cloud API (1-5 days)
+   - Does NOT expose personal DMs — only business inbox
+   - Per-user: each client brings their own Instagram Business account
+   - Meta banned general AI chatbots (Jan 2026) — same restriction as WhatsApp
+
+Summary:
+  Personal monitoring (read DMs via Android notification) → free
+  Business auto-reply (send via API) → paid, requires Meta verification
+  Full DM history → not available via any legal API
+  Telegram is the only platform with zero-friction bot access
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+14. KEY ARCHITECTURE DECISIONS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+- WhatsApp: Per-user Cloud API creds stored in DB (not global env vars)
+- Telegram: Per-user bot tokens stored in DB
+- Gmail: Per-user OAuth tokens stored in DB
+- Android app: NotificationListener for personal DMs (all platforms)
+- Voice: Wake word (Porcupine) + STT + TTS on Android foreground service
+- Music: Local playback via MediaStore + MediaController (Spotify intent)
+- Instagram: Android notification + Instagram Messaging API (business)
+- No userbot/pyrogram routes (ToS violation)
+- Web search: DuckDuckGo (free) + Jina Reader + Google fallback
+- AI classification: GPT-4o / Claude, importance 0-10 scale
+- Voice API: Standalone STT/TTS endpoints for third-party use
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+15. ANDROID OVERLAY / FLOATING DASHBOARD
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Vigil Android app runs as a Foreground Service + System Overlay.
+Works in all states: unlocked (using other apps), locked, screen off.
+
+Feature: Floating Mini Dashboard
+- Persistent overlay bubble over all apps (like Facebook Messenger)
+- Requires SYSTEM_ALERT_WINDOW permission (user grants once)
+- Shows at all times, draggable, minimal size
+- Content: last alert, importance badge, quick status
+
+Bubble elements:
+  🟢 Active / 🔴 Paused (tap to toggle)
+  Score of last high-importance message
+  Speaker icon (tap to mute/unmute TTS)
+
+Pause button:
+  Tap → Vigil stops speaking alerts aloud
+  Tap again → resumes
+  Prevents embarrassing moments in public (meetings, cafes, etc.)
+  Visual indicator on the bubble so user knows state at a glance
+
+Wake word "Hey Vigil" works:
+  - While using other apps (overlay active)
+  - While phone is locked (foreground service keeps mic alive)
+  - Does NOT trigger when other apps are using mic (voice calls, recordings)
+
+Voice response:
+  - TTS replies through phone speaker or Bluetooth
+  - Adjusts volume to not interrupt music/calls
+  - "Hey Vigil, pause" → pauses alerts. "Hey Vigil, resume" → resumes.
+
+
+Wake word: fully customizable (not hardcoded to "Hey Vigil")
+  - User sets any word/phrase in settings: "Vigil", "Hey Vigil", "Computer", "Jarvis", "Airnomics", etc.
+  - Porcupine supports custom wake words (train from 3 voice samples, free)
+  - Can also use Android's built-in hotword detection as fallback
+  - No cloud needed — all wake word detection is offline/on-device
+
+Wake word default (2026-08-17): "jerry" (plus "hey jerry" preset).
+Always-listen mode (agreed design, 2026-08-17):
+  - Commands work DIRECTLY, wake word OPTIONAL. "open spotify" runs on its own;
+    "jerry, open spotify" also works.
+  - Every final transcript (and stabilized partial) is routed to the command
+    handler; non-commands are silently ignored.
+  - Recognizer loop hardened: restart on end-of-speech, no backoff on no-match,
+    short retry on transient errors — no dead mic gaps.
+
+Pause/Play behavior:
+  - Manual toggle: tap bubble or say "pause" / "resume"
+  - Timer snooze: "pause for 30 minutes" → auto-resumes after timer
+  - No automatic pauses — user is always in full control
+  - Voice commands: "Vigil, pause alerts", "Vigil, resume", "Vigil, pause for 15 minutes"
+  - Widget / quick settings tile: pause toggle from notification shade
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+16. ANDROID APP — SESSION CHANGES (2026-08-17)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Voice & commands:
+- Wake word default = "jerry" (optional). Commands direct, wake word optional.
+- Always-listen: every final transcript (plus stabilized partials) routes to
+  the command handler; non-commands are ignored silently.
+- TTS barge-in fix: mic samples its own echo (300ms) per utterance and won't
+  interrupt on it; 250ms echo-tail cooldown after an interrupt; real loud
+  voice still interrupts (threshold = max(reference, 0.1) × 2.0, ≥200ms).
+- English-only voice list in the voice picker (device TTS engine voices).
+- New commands: "on my torch" / "flash on" / "flash off" (CameraManager
+  torch, needs CAMERA permission once); "open <any app>" by app label
+  (fuzzy match, QUERY_ALL_PACKAGES), beyond the old fixed app list.
+- Media controls need Notification Access (#3) — dispatch into active media
+  session (not song-name lookup).
+
+UI:
+- Bottom nav overlay (the 6 page links) reworked: TWO ROWS of three at 18px
+  (was one FittedBox-scaled line that shrank to ~7px on phones). Bigger,
+  readable. Page headers (TermHeader/Panel titles) bumped 11→14, kicker 10→13.
+
+Build & test constraints:
+- Laptop: Intel i5-4200M (2C/4T), 8GB RAM, Intel HD 4600, Win10 Pro 22H2.
+- VT-x DISABLED in firmware and NOT feasible to enable → no hardware-accelerated
+  emulator (HAXM/AEHD/WHPX all need virtualization). Android Studio emulator
+  with x86 images will NOT run accelerated.
+- Emulator options without VT-x: (1) software ARM image = unusably slow;
+  (2) BlueStacks/LDPlayer in compatibility mode = slow/unreliable;
+  (3) cloud device farms = blocked by slow network. RECOMMENDED: physical
+  Android phone via adb (USB/Wi-Fi) for all automated testing.
+- Local backend runs on 0.0.0.0:8002 (uvicorn, PID-independent; started via
+  WMI so it survives the shell). Phone reaches it at http://10.186.223.248:8002.
+- Build: `flutter build apk --release --no-pub` with JAVA_HOME=C:\tools\jdk17\jdk-17
+  (gradlew direct runs skip Kotlin recompile and emit no APK). Release APK in
+  `release app\app-release.apk` (22.1MB). Verification checklist: verify-changes.html.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+17. USER-REPORTED ISSUES & RESOLUTIONS (full log)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Each entry: complaint → what was done → status.
+
+1. "TTS cuts off when responding"
+   → Echo self-trigger: the mic was barge-inning on the device's own TTS.
+   FIXED in Kotlin: 300ms echo-reference sampling per utterance, threshold
+   = max(reference, 0.1) × 2.0, ≥200ms sustained, 250ms post-interrupt
+   cooldown. Real loud voice still interrupts. Status: BUILT (in APK).
+
+2. "Doesn't take my command most times"
+   → Root cause: Google SpeechRecognizer in continuous mode drops FINAL
+   results for short utterances ("torch") and leaves mic dead gaps
+   (session ends + backoff). DESIGNED (user chose "commands direct, wake
+   word optional"): Kotlin restart-on-end-of-speech, no backoff on
+   ERROR_NO_MATCH, short transient retry; Dart treats stabilized partials
+   (3x repeat) as commands with a dedupe cooldown. Status: BUILT (in APK,
+    implemented by opus; shipped 8/20).
+
+3. "Wake word unreliable / doesn't hear me"
+   → Default wake word changed 'vigil' → 'jerry' (plus 'hey jerry' preset),
+   and wake word is now OPTIONAL (see #2). Status: BUILT (in APK, shipped 8/20).
+
+4. "Bottom nav overlay too tiny" (alert/dashboard/settings/messages pages,
+   "the ones at the bottom")
+   → The 6 nav links were one FittedBox-scaled line that shrank to ~7px on
+phones. FIXED: two rows of three at 18px, brackets 18px, bar auto-height.
+    Status: BUILT (in APK, shipped 8/20).
+
+5. "Page text too small" (connector, alerts, settings, others)
+   → Clarified = the page header/overlay, not body text. Page headers bumped:
+   TermHeader title 18→20, kicker 10→13; TermPanel title/status 11→14.
+   Status: IMPLEMENTED IN SOURCE, needs rebuild. (Body text was left alone —
+   an earlier blanket bump was reverted at user's request.)
+
+6. "Can I say 'on my torch'"
+   → ADDED: "on my torch" / "flash on" / "flash off" via CameraManager torch
+   (FLASH_INFO_AVAILABLE check); asks CAMERA permission once. Status: BUILT.
+
+7. "Can I open any app by voice"
+   → ADDED: "open <any app>" / "launch X" / "start X" resolves by app label
+   (exact then fuzzy contains), QUERY_ALL_PACKAGES, beyond the old fixed list.
+   Status: BUILT.
+
+8. "Play a song"
+   → Only transport controls (play/pause/next) on the active media session.
+   Song-name / local-library lookup NOT implemented (user opted to use the
+   default music player instead). Status: LIMITATION, noted.
+
+9. "300+ voices?"
+   → Phone uses the on-device Android TTS engine voices (300+). Kokoro is
+   backend-only. Picker now filters to English voices. Status: BUILT.
+
+10. "Slow downloads / slow builds"
+   → Network ~50KB/s; Adoptium/winget/choco downloads failed. Found pre-installed
+   JDK at C:\tools\jdk17\jdk-17. Gradle runs offline on cached gradle-8.3.
+   GOTCHA: `gradlew assembleRelease` reports success but skips Kotlin recompile
+   and emits NO APK — always use `flutter build apk --release --no-pub`.
+   Status: WORKED AROUND.
+
+11. "Backend TTS returns 503"
+   → kokoro-onnx requires Python < 3.14; machine has only 3.14.2. Local backend
+   TTS unavailable by design; app falls back to on-device TTS. Status: LIMITATION.
+
+12. "Permission ticks / grant flow"
+   → Mic + Notifications tick after dialog; Notification-access / Overlay /
+   Accessibility tick via lifecycle-resume native re-check. #3 Notification
+   Access also enables media control. Status: WORKING.
+
+13. "Streams messages via notification"
+   → NotificationListenerService → feed items + optional TTS, watching
+   whatsapp/telegram/gmail/discord/slack. Status: WORKING.
+
+14. "Run the server"
+   → Local uvicorn backend.main:app on 0.0.0.0:8002, spawned via WMI so it
+   survives the shell. Phone reaches it at http://10.186.223.248:8002.
+   Status: RUNNING.
+
+15. "Emulator for testing Vigil"
+   → Machine has VT-x DISABLED in firmware (not feasible to enable) → no
+   hardware-accelerated emulator (HAXM/AEHD/WHPX all need virtualization).
+   PICK: BlueStacks 5 in Compatibility Mode (Android 11, 720×1280, 2 cores,
+   2GB), LDPlayer 9 as fallback. Android Studio emulator won't boot x86
+   images unaccelerated. Physical phone via adb remains the fast, accurate
+   test target (real notification listener / mic / overlay).
+   Status: DECISION MADE; setup pending.

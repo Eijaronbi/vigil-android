@@ -1,0 +1,1 @@
+/data/workspace/claw-workspace/projects/vigil-android/vigil-app/build/jni/intermediates/cxx/RelWithDebInfo/101l1yb5/obj/arm64-v8a

@@ -1,0 +1,12 @@
+{
+  "include": ["backend", "tests"],
+  "extraPaths": ["."],
+  "pythonVersion": "3.11",
+  "typeCheckingMode": "basic",
+  "reportMissingImports": "none",
+  "reportMissingModuleSource": "none",
+  "reportImplicitRelativeImport": "none",
+  "reportAttributeAccessIssue": "none",
+  "venvPath": ".",
+  "venv": ".venv"
+}

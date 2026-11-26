@@ -1,0 +1,21 @@
+{
+  "name": "vigil-wa-bridge",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Baileys WhatsApp device-link sidecar for VIGIL. Mimics human behavior (typing, delays, rate-limit) and stores the login session like WhatsApp Web.",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@whiskeysockets/baileys": "^6.7.16",
+    "express": "^4.19.2",
+    "pino": "^9.4.0",
+    "qrcode-terminal": "^0.12.0",
+    "qrcode": "^1.5.4"
+  }
+}

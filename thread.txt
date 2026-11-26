@@ -1,0 +1,72 @@
+1/12
+I'm in 47 Telegram groups, 12 Discord servers, and follow 300+ crypto accounts on X.
+
+I have not missed a single important message in 3 days.
+
+Here's how.
+
+2/12
+The problem isn't lack of information. It's too much of it.
+
+Every group has signal and noise. But when you're in 20+ channels, finding the signal means doomscrolling for hours.
+
+3/12
+I kept missing things:
+- A governance vote that needed my bag
+- A mint announcement that sold out in 4 min
+- A partnership announcement I should have caught early
+- My co-founder asking if we shipped the deploy
+
+Not because I wasn't looking. Because I couldn't see what mattered through the noise.
+
+4/12
+So I built Vigil.
+
+It watches Telegram, Discord, Twitter, Gmail, and WhatsApp from one dashboard. AI classifies every message by urgency. Important ones get read aloud via TTS so I hear them even with my phone face down.
+
+5/12
+The AI layer is key. Keyword rules catch obvious stuff. But the LLM scoring catches things you didn't think to filter for: subtle urgency, indirect mentions, tone shifts in a channel.
+
+Configurable per source. Train it once, it learns your thresholds.
+
+6/12
+For the web3 part: every important message gets committed to Monad as a Merkle root.
+
+No message content on chain. Just a cryptographic fingerprint proving what was said and when. Tamper-proof audit trail for critical communications.
+
+7/12
+Contract's on Monad Testnet right now. Low gas makes frequent commits viable. Parallel execution means batch commits don't contend.
+
+Plan is mainnet this week.
+
+8/12
+Current stack:
+- FastAPI backend + SQLite
+- Telegram Bot API polling (live)
+- Jina Reader for Twitter/X and Facebook (live)
+- Discord bot (code ready, needs your token)
+- Gmail OAuth (code ready, needs Google Cloud setup)
+- Chrome extension for WhatsApp Web
+- Flutter Android app with notification listener + TTS
+
+9/12
+The Android app runs as a foreground service. Screen off, phone in pocket, it still reads alerts aloud. Boot receiver means it starts when your phone starts.
+
+This is the part that actually changed my behavior. I stopped picking up my phone to check.
+
+10/12
+Built this for the @buildanythingso Spark hackathon on Monad.
+
+It's the first thing I've built that I genuinely use every day. That's the best metric.
+
+11/12
+Try it: https://github.com/Eijaronbi/Vigil
+
+Self-host: FastAPI backend, deploy anywhere. Full instructions in README.
+
+If you want a managed version or have questions, DM me.
+
+12/12
+Tl;dr: Vigil monitors 6 platforms, AI filters the noise, TTS reads you the signal, Monad keeps the receipts.
+
+Never miss what matters again.

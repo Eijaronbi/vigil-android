@@ -1,0 +1,311 @@
+================================================================================
+VIGIL SOURCE EXPORT - 06_DOCS_AND_CONTEXT.txt
+Generated 2026-08-07. No credentials included.
+================================================================================
+
+================================================================================
+FILE: README.md
+================================================================================
+# Vigil — Never Miss What Matters
+
+Multi-platform message monitor with AI classification, voice alerts, and on-chain Memory Vault on Monad.
+
+## Current Status
+
+**Built for Spark Hackathon on Monad.** Working prototype running at `localhost:8002`.
+
+### ✅ Completed
+
+- **Telegram watcher** — Bot `@Vigil_watch_bot` polling, verified and live
+- **Jina Reader watcher** — Twitter/X + Facebook public profile polling via `r.jina.ai` (no auth needed)
+- **Discord watcher** — Code written (`discord.py` client), needs bot token from discord.com/developers
+- **Gmail watcher** — Code written, needs Google Cloud OAuth credentials
+- **WhatsApp** — Chrome extension (Manifest V3), load unpacked to use
+- **AI classification** — Keyword rules + LLM urgency scoring via OpenRouter
+- **Voice alerts (TTS)** — 322 edge-tts voices, live selector in dashboard
+- **Wallet auth** — EIP-4361 sign-in with MetaMask + password fallback
+- **Memory Vault** — Smart contract deployed on Monad Testnet at `0x819b869951dEa78C2BeEf5dD79691CbbB861bfFc`
+- **Memory Vault UI** — Commit batches, view on-chain, explorer links, network badge
+- **WebSocket** — Real-time message push to dashboard
+- **Dashboard** — Source cards, message feed, voice panel, vault panel
+- **Chrome extension** — WhatsApp DOM monitoring with TTS (MV3, no build needed)
+
+### 🟡 Working (needs action from you)
+
+| Feature | How to enable |
+|---------|---------------|
+| **Discord** | Create bot at discord.com/developers, enable Message Content Intent, paste token in dashboard |
+| **Gmail** | Create OAuth credentials at console.cloud.google.com, add redirect URI, set `.env` |
+| **WhatsApp** | Load `extension/` unpacked in chrome://extensions, scan QR on web.whatsapp.com |
+| **GitHub push** | `gh auth login -w` then `git push origin master` |
+| **Android app** | Install Flutter SDK, then `cd android-app && flutter build apk --debug` |
+
+### 🔴 Not Done / Needs Work
+
+| Issue | Details |
+|-------|---------|
+| **Mainnet deploy** | Contract only on testnet. Needs real MON in deployer wallet (`0x49e9...f945cc`). Deploy: `python contracts/scripts/deploy.py mainnet` |
+| **Network switching** | Backend hardcoded to testnet. Need to add runtime network selector in `.env` or settings |
+| **Android app TTS** | No `TTSService.dispose()`, permission stub only, hardcoded localhost WS URL |
+| **Extension TTS (MV3)** | `window.speechSynthesis` doesn't work in service workers. Needs alternative (Web Speech API in offscreen doc or TTS via host) |
+| **Extension WS URL** | Hardcoded to `ws://localhost:8002` — needs config page in popup |
+| **WhatsApp selectors** | DOM `data-testid` values may be stale — verify against live web.whatsapp.com |
+| **Gmail OAuth** | No Google Cloud project set up yet |
+| **npm install for contracts** | Timed out here — run manually if needed |
+| **Flutter SDK** | Not installed on build machine — install and run `flutter build apk --debug` |
+
+## To Run on a Website (Production)
+
+Currently runs on `localhost:8002`. To deploy publicly:
+
+```
+1. Host backend on a VPS (DigitalOcean, Railway, Render, etc.)
+   - Run: uvicorn backend.main:app --host 0.0.0.0 --port 8002
+   - Use a reverse proxy (nginx/Caddy) for TLS
+
+2. Set these env vars:
+   - TELEGRAM_BOT_TOKEN=<your token>
+   - WALLET_PRIVATE_KEY=<deployer key for vault>
+   - CONTRACT_ADDRESS=0x819b869951dEa78C2BeEf5dD79691CbbB861bfFc
+   - AUTH_PASSWORD=<change from default "vigil">
+
+3. Update the WebSocket URL in index.html
+   - Change ws://localhost:8002 to wss://your-domain.com
+
+4. Update extension/background.js WS_URL
+   - Change localhost:8002 to your domain
+
+5. Set up HTTPS (required for MetaMask)
+   - Use Caddy for automatic TLS certs
+
+6. For Gmail: set redirect URI to https://your-domain.com/api/auth/gmail/callback
+```
+
+## Architecture
+
+```
+MetaMask Wallet ──signs auth──> Backend ──session token──> Frontend
+                                                                    │
+Messages (TG/Gmail/Discord/Twitter/FB/WhatsApp) ──> AI Classifier ──> SQLite
+                                                                    │
+                                    ┌─ Important? ──> TTS Voice Alert + WebSocket
+                                    │
+                                    └─ Commit Batch ──> MemoryVault Contract (Monad)
+```
+
+## Memory Vault (Monad Testnet)
+
+- **Contract**: `0x819b869951dEa78C2BeEf5dD79691CbbB861bfFc`
+- **Explorer**: https://testnet.monadexplorer.com/address/0x819b869951dEa78C2BeEf5dD79691CbbB861bfFc
+- **Chain**: Monad Testnet (ID: 10143)
+- **How it works**: Important messages → SHA-256 Merkle tree → root hash committed to contract. Messages stay off-chain, anyone can verify inclusion with proof.
+
+## Quick Start (Local)
+
+```bash
+pip install fastapi uvicorn pydantic sqlalchemy web3 eth_account httpx python-telegram-bot discord.py celery
+python -m backend.main
+# Open http://localhost:8002
+# Login with password: "vigil" or connect MetaMask
+```
+
+## Project Structure
+
+```
+hackathon/
+├── index.html              # Dashboard UI
+├── backend/
+│   ├── main.py             # FastAPI app
+│   ├── config.py           # Settings from .env
+│   ├── merkle.py           # Merkle tree
+│   ├── abi.py              # Contract ABI
+│   ├── routers/
+│   │   ├── auth.py         # Wallet + password auth
+│   │   ├── vault.py        # Memory Vault endpoints
+│   │   ├── sources.py      # Source connections
+│   │   └── ...
+│   └── watchers/
+│       ├── telegram_watcher.py
+│       ├── discord_watcher.py
+│       └── jina_watcher.py   # Twitter/X + Facebook
+├── contracts/
+│   ├── MemoryVault.sol
+│   ├── deploy-testnet.json
+│   └── scripts/deploy.py
+├── extension/              # Chrome extension (WhatsApp)
+└── android-app/            # Flutter app
+```
+
+================================================================================
+FILE: DESIGN.md
+================================================================================
+# Vigil — Design System
+
+## Brand
+- Name: Vigil
+- Tagline: Never miss what matters
+- Personality: Alert, trustworthy, sharp
+- Voice: Direct. No fluff. No hype.
+
+## Typography
+- Headings: Inter, 700 weight, -0.025em letter-spacing
+- Body: Inter, 400 weight, 1.6 leading
+- Mono: JetBrains Mono, 500 weight, code/numbers
+- Scale: 12 / 13 / 14 / 15 / 16 / 18 / 24 / 28 / 36 / 48 / 56
+
+## Color Strategy
+No AI-generated palettes. Each theme uses intentional, limited color sets.
+
+### Void (default dark)
+- bg: #070708
+- surface: #111113
+- border: #1e1e21
+- text: #f5f5f0
+- accent: #a78bfa (violet)
+- warm: #f59e0b (amber)
+
+### Ember (dark warm)
+- bg: #0a0806
+- surface: #14110d
+- border: #221e18
+- text: #f5f0e8
+- accent: #d97706 (orange)
+- warm: #fbbf24 (yellow)
+
+### Cinder (dark cool)
+- bg: #06080a
+- surface: #0e1114
+- border: #181d22
+- text: #e8f0f5
+- accent: #06b6d4 (cyan)
+- warm: #67e8f9 (light cyan)
+
+### Pearl (light)
+- bg: #fafaf9
+- surface: #ffffff
+- border: #e5e5e4
+- text: #1c1917
+- accent: #8b5cf6 (violet)
+- warm: #d97706 (amber)
+
+### Slate (light cool)
+- bg: #f1f5f9
+- surface: #ffffff
+- border: #cbd5e1
+- text: #0f172a
+- accent: #3b82f6 (blue)
+- warm: #f59e0b (amber)
+
+### Obsidian (ultra dark)
+- bg: #000000
+- surface: #0a0a0a
+- border: #18181b
+- text: #fafafa
+- accent: #22c55e (green)
+- warm: #eab308 (yellow)
+
+### Crimson (dark red)
+- bg: #080404
+- surface: #120808
+- border: #201010
+- text: #f5e8e8
+- accent: #dc2626 (red)
+- warm: #f97316 (orange)
+
+### Ocean (blue)
+- bg: #06080c
+- surface: #0c1018
+- border: #141c28
+- text: #e8eef5
+- accent: #2563eb (blue)
+- warm: #38bdf8 (sky)
+
+### Forest (dark green)
+- bg: #040806
+- surface: #0a120e
+- border: #14201a
+- text: #e8f5ee
+- accent: #059669 (emerald)
+- warm: #a3e635 (lime)
+
+### Solar (light warm)
+- bg: #fffbeb
+- surface: #ffffff
+- border: #fde68a
+- text: #292524
+- accent: #d97706 (amber)
+- warm: #f59e0b (yellow)
+
+## Spacing
+- 4 / 8 / 12 / 16 / 20 / 24 / 28 / 32 / 40 / 48 / 56 / 64 / 80
+
+## Radius
+- small: 6px
+- default: 8px
+- large: 12px
+- xl: 16px
+
+## Shadows
+- None. (No ghost cards. No floating elements.)
+
+## Layout
+- Max content width: 820px (narrow: 720px)
+- Single column principal. Two-column grids only for side-by-side content.
+- Sections separated by 1px borders, never by large whitespace gaps alone.
+
+================================================================================
+FILE: Dockerfile
+================================================================================
+FROM python:3.12-slim
+
+WORKDIR /app
+
+COPY backend/requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY . .
+
+EXPOSE 8080
+
+CMD ["uvicorn", "backend.main:app", "--host", "0.0.0.0", "--port", "8080"]
+
+================================================================================
+FILE: fly.toml
+================================================================================
+app = "vigil-monitor"
+primary_region = "iad"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = false
+  auto_start_machines = true
+  min_machines_running = 0
+
+[[vm]]
+  memory = "256mb"
+  cpu_kind = "shared"
+  cpus = 1
+
+================================================================================
+FILE: .gitignore
+================================================================================
+__pycache__/
+*.pyc
+.env
+*.db
+.pytest_cache/
+*.log
+*.mp3
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+node_modules/
+flutter_app/build/
+flutter_app/.dart_tool/
+thread.txt
+thread.doc
+.env.txt
+Railway.txt
+

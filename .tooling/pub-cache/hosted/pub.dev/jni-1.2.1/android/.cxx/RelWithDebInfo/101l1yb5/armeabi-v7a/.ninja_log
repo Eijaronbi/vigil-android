@@ -1,0 +1,5 @@
+# ninja log v5
+1	66	1795694457169643574	CMakeFiles/jni.dir/include/dart_api_dl.c.o	ba33a791ea3fe154
+0	114	1795694457217643576	CMakeFiles/jni.dir/dartjni.c.o	a1fa0ddd2c7ca90b
+0	408	1795694457505643588	CMakeFiles/jni.dir/third_party/global_jni_env.c.o	6b6a156243b84cf0
+408	423	1795694457526080382	/data/workspace/claw-workspace/projects/vigil-android/vigil-app/build/jni/intermediates/cxx/RelWithDebInfo/101l1yb5/obj/armeabi-v7a/libdartjni.so	d4cdd6c6d4ea6821

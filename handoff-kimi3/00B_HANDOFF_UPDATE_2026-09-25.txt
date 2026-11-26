@@ -1,0 +1,224 @@
+================================================================================
+VIGIL HANDOFF ADDENDUM — 2026-09-25
+From: opencode session with HP. Read 00_HANDOFF_BRIEF.txt FIRST; this file
+updates its Section 4 (verified state) and Section 6 (issue status).
+IMPORTANT: files 01–06 are snapshots of 2026-08-07. The live source has
+diverged heavily since — always read the ACTUAL files, not the exports.
+================================================================================
+
+--------------------------------------------------------------------------------
+A. INSTRUCTIONS THE OWNER OPERATES BY (persistent rules — do not regress)
+--------------------------------------------------------------------------------
+From AGENTS.md (repo root = Hackathon/) and the owner's OPENCODE workspace rules:
+
+1. Session start: read AGENTS.md, load .env credentials via process.env ONLY —
+   never print/log/write a secret anywhere (no chat, no HTML, no commits).
+   Secrets live in .env; only .env.example may be committed.
+2. No action that cannot be undone without explicit owner approval:
+   no GitHub push, no form submission, no spend. The owner approves in free
+   text; treat ambiguous replies as "ask once, then wait".
+3. Definition of done for every code change:
+   a. `dart analyze lib` (or `dart analyze`) → 0 issues.
+   b. `flutter test` → ALL green (update the stale tests WITH the behavior
+      change, don't leave red).
+   c. `python -m pytest -q` from Hackathon/ → all green when backend touched.
+   d. Rebuild the release APK when behavior changes: JAVA_HOME=C:\tools\jdk17\jdk-17,
+      `flutter build apk --release --no-pub` (takes ~25 min).
+4. Truthfulness is a product requirement: the app never shows fake
+   "connected"/"ready"/stats. When something isn't wired, the label must say so.
+5. Environment (this machine): Flutter 3.24.3 @ C:\tools\flutter (git repo —
+   if flutter says "unable to find git", check C:\tools\flutter\.git for a
+   corrupt packed-refs; that happened once this cycle), JDK17, Python 3.14,
+   backend :8002, Baileys sidecar wa-bridge :3200, device = Redmi Android 14.
+6. Voice reliability bar (the owner complains when broken): any spoken command
+   must execute on FIRST utterance, confirmations must clear the transcript
+   panel, music and transcript must never share/replace each other's UI.
+7. Git: repo now lives in Hackathon/ (restored from .git_disabled, 64+ commits,
+   remote origin = https://github.com/Airnomics/Vigil.git). Commit style:
+   `type: lowercase description`. Keep committing progress; PUSH IS OWNER-DRIVEN
+   ("ill connect fine grain and push soon" — stored credential belongs to
+   Eijaronbi and gets 403 on Airnomics/Vigil).
+
+--------------------------------------------------------------------------------
+B. OWNER PROMPTS THIS CYCLE (2026-09-25) — requirements as given
+--------------------------------------------------------------------------------
+1. "What did we do so far" → session recap request.
+2. Complaint list (verbatim intent), each one a hard requirement:
+   a. "music pause doesn't work — or must I call the name of the song when I
+      say pause too"  → bare "pause" must pause MUSIC when music is playing.
+   b. "have to talk over and over, some commands don't transcribe like before"
+      → first utterance must execute; stop repeat-to-route behavior.
+   c. "I can't open another app when another app is open, using speech."
+   d. transcript UI "is stuck on executing one command" → reply must resolve.
+   e. "music lyrics need a separate panel … a separate place for music to play
+      so it doesn't interfere with the transcript place."
+   f. GitHub: repo has "no readme or about — project deployed on monad" → repo
+      must exist with README + Monad About on Airnomics/Vigil.
+3. Design decisions the owner made when asked:
+   - Panel placement: "Card inside Voice screen" (above the transcript card).
+   - Panel design: "Approve as designed" (offline lyrics cache + paste dialog;
+     auto-fetch deferred).
+   - Push: "just keep saving the git progress ill connect fine grain and push
+     soon" → commit locally, owner handles GitHub auth/push later.
+4. "Before you build, update the handoff with the instructions and my prompt and
+   what you've done, and compare handoff — if something in handoff is not built
+   yet, tell me."  → this file (section D is the comparison).
+
+--------------------------------------------------------------------------------
+C. WORK DONE THIS CYCLE (all committed locally; APK rebuild still pending)
+--------------------------------------------------------------------------------
+C1. Toolchain repair
+  - Every flutter command failed with a misleading "Unable to find git in your
+    PATH" — real cause: C:\tools\flutter\.git\packed-refs was zeroed out
+    (150KB of NUL bytes). Moved the corrupt file aside, restored
+    refs/heads/stable from reflog (2663184a). Flutter 3.24.3 works again.
+C2. Voice complaint fixes (a–d above)
+  - app_state.dart: bare "pause/stop/snooze" now classifies as `pauseSmart`;
+    the handler pauses local MUSIC when `music_current.playing` is true
+    (new `playing` flag: Kotlin music_current + TrackInfo.playing), otherwise
+    pauses spoken alerts. "pause for N minutes" always targets alerts.
+    Explicit "pause music"/"pause alerts"/"pause media" unchanged.
+  - Removed the broken `hasMusicIntent` reference (it was a COMPILE ERROR —
+    no build could succeed with it).
+  - command_transcript_gate.dart: stablePartialCount 2 → 3 (matches the
+    documented spec in AGENTS.md and the test expectations).
+  - VigilVoicePlugin.kt: end-of-speech PARTIAL FALLBACK — when Android's
+    recognizer closes the session without a final result (common for short
+    words like "pause"/"torch"), the last partial is promoted to a final
+    after 600ms. This is the actual cause of "repeat commands". Dedupe
+    (1500ms) suppresses any late duplicate final.
+  - voice_screen.dart: awaits handleVoiceCommand and replaces the permanent
+    "executing…" reply with the real confirmation (or "command failed").
+  - volume: "increase/decrease volume by N" now routes to volume_up/down with
+    percent (was mis-routed to absolute volume_set).
+C3. 5 pre-existing COMPILE errors fixed (they blocked all builds):
+    connectors_screen Timer callback signature (tick), 2x invalid
+    `const TextStyle(fontFamily: AppTheme.mono)` (mono is runtime), missing
+    @override promotions in VoiceRecognizerDiagnostics.errors cast, plus
+    4 info-lints. 
+C4. Stale tests aligned with intended behavior: gate 3x, shell short nav
+    labels (home/links/alerts/chat/voice/settings + .last color lookup for the
+    settings-header collision), barge-in 500ms sustained energy, voice-command
+    unrecognized → none (askOnce was dead enum).
+C5. Verification: `dart analyze lib` → 0 issues; `flutter test` → 115/115;
+    `python -m pytest -q` → 76/76. (00_HANDOFF §4 claims of "84/84" and
+    "pytest not re-verified" are superseded by these numbers.)
+C6. Git/GitHub: restored .git_disabled → .git (64-commit history, linear,
+    history secret-scanned: only placeholder WALLET_PRIVATE_KEY=0x... in docs).
+    .gitignore extended (handoff-kimi3/, vigil-app/assets/ [60MB piper model],
+    analyze_out.txt, for-gpt.txt). README test counts corrected to 76/115.
+    Commits: 637b3ef (voice reliability + Baileys QR/pairing + fixes),
+    3f68bbf (panel spec). origin → Airnomics/Vigil; push BLOCKED (403, wrong
+    account credential) — owner will push.
+C7. Approved spec (NOT built yet):
+    docs/superpowers/specs/2026-09-25-voice-music-panel-design.md —
+    "Now Playing + Lyrics" card on the Voice screen (transport controls,
+    2s poll, collapsible cached-lyrics + paste dialog). Next to build.
+C8. Still pending: release APK rebuild (current app-release.apk is from
+    2026-09-02 and predates every fix above).
+
+--------------------------------------------------------------------------------
+D. HANDOFF-vs-REALITY AUDIT — every issue in 00_HANDOFF_BRIEF Section 6
+   status as verified in code TODAY (2026-09-25)
+--------------------------------------------------------------------------------
+6A — bugs "fixed this cycle" (of 2026-08-07); re-verified:
+  [STAYS FIXED] 6A.1 font_awesome pinned 10.7.0 (pubspec.yaml:49).
+  [STAYS FIXED] 6A.4 no const around AppTheme.mono/sans (2 offenders fixed
+                again this cycle — the pattern had crept back).
+  [GONE]        capabilities_screen dead code — file deleted entirely.
+
+6B — functional gaps:
+  [BUILT]        6B.1 Notification speak: VigilNotificationListenerService.kt
+                EXISTS, registered in AndroidManifest, wired via
+                eventCallback → TTS. (00's claim "no <service> anywhere" is
+                obsolete.)
+  [PARTIAL]      6B.2 Auto-reply: BACKEND is built — reply_enabled per group
+                (models.py:61, sources.py:421/911), LLM reply for HIGH
+                messages, web-dashboard toggle (index.html reply:on/off),
+                app ReplyViaNotification posts via /api/chat/reply (tested).
+                BUT: no auto-reply toggle inside the Flutter Settings screen,
+                and this cycle did NOT re-verify a live end-to-end send.
+  [NOT BUILT]    6B.3 Real wake-word keyword spotter (Porcupine etc.): still
+                continuous SpeechRecognizer + Dart gate (strips "jerry").
+                MITIGATED: relabeled honestly in Settings as
+                "Always-listen commands — wake phrase is optional".
+                Wake word selection DOES reach native now (wake_start sends
+                word — fixed since the handoff was written).
+  [NOT BUILT]    6B.4 Display-over-apps auto-reply overlay: SYSTEM_ALERT_WINDOW
+                permission is declared, but there is NO WindowManager/addView
+                overlay code anywhere. Still UI/permission-only.
+  [PARTIAL]      6B.5 Locked-screen replies: Kotlin has a RemoteInput
+                notification-reply path (VigilVoicePlugin.kt ~line 896,
+                lastWhatsAppNotification), but the Settings label honestly
+                says "not available in this build" and normal posted
+                notifications don't carry a reply action. Music-by-voice IS
+                now real (MediaStore scan + play/pause/next/prev + play-by-name
+                query) — but its Settings label says "transport controls only;
+                no song lookup" which is now OUTDATED/understated.
+  [BUILT]        6B.6 TTS voice loading: voice_screen loads device voices
+                asynchronously in initState (_loadVoices); hardcoded list is
+                only the pre-load fallback.
+  [PARTIAL]      6B.7 App-details fallback for denied permissions: native
+                `open_setting kind:app` exists (VigilVoicePlugin.kt:345) and
+                the onboarding checks settingsKind, but a explicit
+                "denied → open app details page" action for Microphone /
+                Notifications was not confirmed wired.
+
+6C — backend risks:
+  [NOT BUILT]    6C.1 Hardening: auth_password still defaults to "vigil"
+                (config.py:45); jwt_secret_key still "" with warning-only
+                length check (config.py:68); JWT falls back to
+                sha256("vigil:"+password) (auth.py:44). Production refuses
+                nothing.
+  [OWNER-BLOCKED]6C.2 Mainnet vault deploy (needs funded wallet).
+  [OWNER-BLOCKED]6C.3 Gmail OAuth + Discord token provisioning.
+  [PARTIAL]      6C.4 WhatsApp: Baileys sidecar (wa-bridge, QR + 8-digit
+                pairing) is BUILT and was verified end-to-end this cycle;
+                Cloud API path still untested (needs Meta business number).
+  [BUILT]        6C.5 Configurable URLs: extension reads vigil_backend from
+                storage (background.js:25/226), old dashboard script.js has no
+                hardcoded localhost. (manifest still defaults to localhost —
+                expected.)
+  [OWNER-BLOCKED]6C.6 HTTPS for MetaMask in prod (fly.toml ready).
+  [NOT VERIFIED] 6C.7 Celery + merkle/onchain E2E — still unproven here.
+  [PARTIAL]      6C.8 Schema alignment: unit tests cover LiveApiClient both
+                ways + PC boot smoke passed (progress.md Phase 5), but no
+                phone→VPS E2E run.
+
+6D — AI mistakes/bloat:
+  [BUILT]        6D.7 CI exists (.github/workflows/ci.yml: ruff + pytest +
+                docker build) — BUT it has NO flutter analyze/test job, so it
+                only half covers what the handoff asked for.
+  [NOT DONE]     6D.4 Service consolidation: 16 files still in lib/services;
+                notification_service + notification_speak_service (and
+                tts/piper) still overlap. No dedupe pass was run.
+  [RESOLVED ELSEWHERE] 6D.2 demo-data concern: mock is no longer silently
+                activated (truthful offline per progress.md).
+
+6E — MVP checklist verdicts:
+  [PENDING]      Rebuild release APK (stale — scheduled next after panel).
+  [DONE]         NotificationListener implemented.
+  [DONE-ish]     Auto-reply implemented backend-side (see 6B.2 caveats).
+  [DECIDED]      Wake word → honest continuous-mode label (no spotter).
+  [PARTIAL]      Live mode verified at unit + smoke level only.
+  [NOT DONE]     Backend config hardening (6C.1).
+  [DONE/PARTIAL] capabilities_screen removed; service dedupe NOT done.
+  [PARTIAL]      CI added but missing the Flutter job.
+  [DONE]         Extension/web URLs configurable.
+  [DONE]         12-capability honesty audit reflected in settings labels
+                (two labels now stale: music-by-voice understated; consider
+                re-checking after the music panel ships).
+  [PRESERVED]    Terminal visual language unchanged this cycle.
+
+--------------------------------------------------------------------------------
+E. OPEN WORK QUEUE (in order)
+--------------------------------------------------------------------------------
+1. Build the approved Now Playing + Lyrics card (spec C7) + its widget test.
+2. Re-run analyze/test, then rebuild the release APK (C8) and install on the
+   Redmi (uninstall old signature first if needed).
+3. Owner: authenticate as Airnomics, push origin master:main, set repo About
+   (description + monad topic) — everything is committed and ready.
+4. Backend hardening (6C.1) when the owner asks for production mode.
+5. CI: add flutter analyze + flutter test job.
+6. Service dedupe pass (6D.4) — separate refactor, get owner sign-off first.
+================================================================================
