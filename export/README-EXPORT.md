@@ -51,6 +51,24 @@ Sizing rules used: ~2 RPS sustained per 1k daily-active users at 10 messages/use
 peak factor 4x, API p95 budget 500 ms, DB budget 100 ms per query, Redis O(1) per request.
 Measure with `make k6` (k6 script in `export/loadtest/k6-api.js`) before changing replicas.
 
+### Measured (free-tier VM: 4 vCPU / 8 GB, 2 uvicorn workers, Postgres + Redis on the same box)
+
+| Load | Result |
+| --- | --- |
+| 50 VUs, 1-3 s think time (~38 req/s) | p95 8.8 ms, 0 errors, 100% checks |
+| 50 VUs, no think time (143 req/s) | p95 503 ms, 0 errors, 100% checks |
+| 200 VUs, no think time | 53 req/s, 3.35% timeouts, p95 813 ms -> saturated |
+
+Interpretation: one replica of this size sustains **~140 req/s at a 500 ms p95** and
+saturates around 100-200 concurrent clients. With 20k daily-active clients polling every
+30 s (~670 req/s) plus a 4x peak factor, plan for **6-10 replicas** at this size, or fewer
+replicas with more CPU each. The included HPA (3 -> 30 pods on CPU/memory) covers that
+range. Re-measure on the target infrastructure before committing to replica counts.
+
+The rate limiter is per client IP (120 req/min default, 600/min ingest). The capacity runs
+above used a relaxed-limit instance; with the production limits a single NAT'd IP saturates
+its bucket, which is the intended behaviour but matters for carrier-grade NAT users.
+
 ## Security model
 
 - JWT access tokens (HS256), hashed refresh-token storage, PBKDF2 password hashing.

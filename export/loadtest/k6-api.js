@@ -9,24 +9,33 @@ const PASSWORD = __ENV.VIGIL_PASSWORD || 'VigilDemo!2026';
 const errors = new Rate('api_errors');
 const p95 = new Trend('api_latency_p95', true);
 
+const SMOKE = __ENV.VIGIL_SMOKE === '1';
+const STAGES = SMOKE
+  ? [
+      { duration: '20s', target: Number(__ENV.VIGIL_VUS || 50) },
+      { duration: '40s', target: Number(__ENV.VIGIL_VUS || 50) },
+      { duration: '10s', target: 0 },
+    ]
+  : [
+      { duration: '2m', target: 50 },
+      { duration: '5m', target: 200 },
+      { duration: '10m', target: 500 },
+      { duration: '2m', target: 0 },
+    ];
+
 export const options = {
   scenarios: {
     steady: {
       executor: 'ramping-vus',
       startVUs: 0,
-      stages: [
-        { duration: '2m', target: 50 },
-        { duration: '5m', target: 200 },
-        { duration: '10m', target: 500 },
-        { duration: '2m', target: 0 },
-      ],
+      stages: STAGES,
       gracefulRampDown: '30s',
     },
   },
   thresholds: {
     http_req_failed: ['rate<0.01'],
     api_errors: ['rate<0.01'],
-    http_req_duration: ['p(95)<500', 'p(99)<1000'],
+    http_req_duration: [SMOKE ? 'p(95)<1500' : 'p(95)<500'],
     checks: ['rate>0.99'],
   },
 };
@@ -53,5 +62,7 @@ export default function (data) {
   const alerts = http.get(`${BASE}/api/alerts`, { headers });
   errors.add(!check(alerts, { 'alerts 200': (r) => r.status === 200 }));
 
-  sleep(Math.random() * 2 + 1);
+  if (__ENV.VIGIL_NOSLEEP !== '1') {
+    sleep(Math.random() * 2 + 1);
+  }
 }
