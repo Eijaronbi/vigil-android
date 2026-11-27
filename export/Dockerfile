@@ -1,4 +1,7 @@
 # syntax=docker/dockerfile:1.7
+# Production image for the Vigil API.
+# Build from the repository root:
+#   docker build -f export/Dockerfile -t vigil-api:latest .
 FROM python:3.13-slim AS base
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -12,14 +15,13 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends curl ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
-COPY requirements.txt ./
+# The dependency manifest lives with the backend package.
+COPY backend/requirements.txt ./requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY backend ./backend
 COPY production ./production
-COPY scripts ./scripts
 COPY alembic.ini ./
-COPY tests ./tests
 
 RUN useradd --create-home --uid 10001 vigil \
     && chown -R vigil:vigil /app

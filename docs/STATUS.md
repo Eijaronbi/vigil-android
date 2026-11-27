@@ -13,6 +13,9 @@
 | Telegram multi-worker conflict | 0 conflicts after Redis poller lock (2 workers) |
 | k6 capacity (50 VUs, limiter relaxed) | 143 req/s, p95 503 ms, 0 errors |
 | k6 capacity (200 VUs) | saturated: 53 req/s, 3.35% timeouts -> scale horizontally |
+| Docker image build (`export/Dockerfile`) | built OK (935 MB) - fixed: deps live in `backend/requirements.txt`, `tests/` is excluded by the root `.dockerignore` |
+| Compose stack (postgres 17 + redis 8 + api) | all 3 containers healthy; /api/health, /readyz, /metrics all 200 |
+| Seed + auth through the container | seed OK, login OK, authenticated `/api/messages` + `/api/dashboard/stats` return seeded data |
 
 ## Runtime state on the VM (`instabox exec test`)
 
@@ -29,6 +32,14 @@
 - Export package: `export/` (Dockerfile, compose, k8s, k6, .env.example, Makefile, README).
 - Load test: `export/loadtest/k6-api.js` (`VIGIL_SMOKE=1`, `VIGIL_VUS`, `VIGIL_NOSLEEP` knobs).
 - QA checklist: `docs/QA-CHECKLIST.md`.
+
+## Export validation (done)
+
+`docker build -f export/Dockerfile .` -> image; `docker compose up -d` -> healthy stack;
+seed + login + authenticated reads verified inside the containers. Two defects were found and
+fixed during this validation: the Dockerfile referenced a non-existent root `requirements.txt`
+(the manifest is `backend/requirements.txt`) and copied `tests/`, which the root `.dockerignore`
+excludes.
 
 ## Known limitations
 
