@@ -15,6 +15,7 @@
 | k6 capacity (200 VUs) | saturated: 53 req/s, 3.35% timeouts -> scale horizontally |
 | Docker image build (`export/Dockerfile`) | built OK (935 MB) - fixed: deps live in `backend/requirements.txt`, `tests/` is excluded by the root `.dockerignore` |
 | Compose stack (postgres 17 + redis 8 + api) | all 3 containers healthy; /api/health, /readyz, /metrics all 200 |
+| Release-signed APK | built + verified: V2 signer `CN=Vigil` (cert SHA-256 `b5c166e1…`), backend URL baked in, 50 MB universal (arm64/armeabi/x86_64), sha256 `cb3ec962…` |
 | Seed + auth through the container | seed OK, login OK, authenticated `/api/messages` + `/api/dashboard/stats` return seeded data |
 
 ## Runtime state on the VM (`instabox exec test`)
@@ -32,6 +33,23 @@
 - Export package: `export/` (Dockerfile, compose, k8s, k6, .env.example, Makefile, README).
 - Load test: `export/loadtest/k6-api.js` (`VIGIL_SMOKE=1`, `VIGIL_VUS`, `VIGIL_NOSLEEP` knobs).
 - QA checklist: `docs/QA-CHECKLIST.md`.
+
+## Operations notes (from the 2026-11-28 rebuild)
+
+- The Gradle/Kotlin build originally **OOM-killed the whole VM** (Kotlin daemon reached
+  2.2 GB RSS on an 8 GB box with ~2 GB free) and the sandbox went unreachable; the box
+  was power-cycled and the backend/tunnel restored from disk.
+- Fix: `vigil-app/android/gradle.properties` now pins `org.gradle.jvmargs=-Xmx1280m`,
+  `kotlin.daemon.jvmargs=-Xmx900m`, `kotlin.compiler.execution.strategy=in-process`,
+  `org.gradle.workers.max=2`. The release build then completed in 143 s with no OOM.
+- `android/local.properties` must point at the real SDK (`sdk.dir=/opt/android-sdk`); a
+  stray `/data/home/android-sdk` symlink made Gradle look for the NDK in the wrong root.
+- `vigil-app/android/app/build.gradle` now reads `android/key.properties` and signs
+  release builds with `upload.jks` when present, falling back to the debug key otherwise.
+- A watchdog (`/data/home/vigil_watchdog.sh`) keeps the API and the Cloudflare tunnel
+  alive; it restarts the API if `/api/health` fails and re-creates the tunnel if it dies.
+- The quick tunnel hostname changes whenever the tunnel restarts, so the URL baked into
+  the APK can go stale - the app's Settings screen can override it at runtime.
 
 ## Export validation (done)
 
