@@ -70,3 +70,30 @@ excludes.
 - Telegram polling uses a Redis lock per bot token; a dedicated worker deployment is the
   alternative for higher fan-out.
 - The quick tunnel is account-less and ephemeral (new hostname on restart).
+
+## On-device mode (phone-local backend) - 2026-12-03
+
+The Instabox free tier auto-pauses the sandbox after ~30 min of low activity, and
+the quick-tunnel hostname changes on every restart, so the phone no longer depends
+on the VM:
+
+- `vigil-app-local-arm64.apk` (18 MB, arm64 only): re-signed with the **Android
+  Debug key** so it installs *over* the previously installed build (a release-signed
+  APK cannot replace a debug-signed one - that is the "package conflicts with
+  another app" error), and patched with `network_security_config.xml` so plain
+  `http://` to 127.0.0.1 is allowed. Built with apktool + apksigner (the Flutter SDK
+  was lost when the sandbox crashed during the earlier OOM, so no Dart rebuild).
+- Backend runs on the phone itself: Termux + SQLite, started with
+  `bash /storage/emulated/0/vigil/start-local-backend.sh` (port 8000), seeded with
+  the demo tenant (`demo@vigilapp.io` / `VigilDemo!2026`). Verified from the phone:
+  `/api/health` 200, login 200, `/api/messages` 200, `/api/dashboard/stats` 200.
+- The app's baked-in URL (the old cloudflare tunnel) must be changed once in the app
+  settings to `http://127.0.0.1:8000`; the runtime override lives in SharedPreferences
+  (`vigil.base_url`).
+
+### Secret hygiene
+`/data/home/.env` and `production/.env` hold **real** production credentials
+(Telegram bot token, Groq/OpenRouter/Jina/Supabase/Clerk/NVIDIA/Brevo keys, wallet
+private key, JWT secret, keystore password). They are git-ignored and were removed
+from the export tarball (`export/.env.example` is the template instead); the earlier
+phone bundle that contained them was deleted. Git history contains no secrets.
