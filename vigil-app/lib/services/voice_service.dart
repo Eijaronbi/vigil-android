@@ -22,6 +22,9 @@ abstract class VoiceRecognizer {
   Stream<bool> get status;
   bool get listening;
   Future<void> setAutoRestart(bool enabled);
+  /// Hold the microphone shut while Vigil speaks so the recogniser
+  /// never captures its own TTS, then let it re-arm on demand.
+  Future<void> setRestartSuppression(bool suppressed);
 }
 
 /// Default recognizer backed by the speech_to_text plugin.
@@ -31,6 +34,7 @@ class SpeechToTextRecognizer implements VoiceRecognizer {
   final _statuses = StreamController<bool>.broadcast(sync: true);
   bool _listening = false;
   bool _autoRestart = false;
+  bool _suppressRestart = false;
   bool _stopping = false;
   Timer? _restartTimer;
 
@@ -46,6 +50,15 @@ class SpeechToTextRecognizer implements VoiceRecognizer {
   @override
   Future<void> setAutoRestart(bool enabled) async {
     _autoRestart = enabled;
+  }
+
+  @override
+  Future<void> setRestartSuppression(bool suppressed) async {
+    _suppressRestart = suppressed;
+    if (suppressed && _restartTimer != null) {
+      _restartTimer?.cancel();
+      _restartTimer = null;
+    }
   }
 
   @override
@@ -93,10 +106,10 @@ class SpeechToTextRecognizer implements VoiceRecognizer {
   /// The recognizer stops itself after each final phrase. In hands-free mode
   /// it comes straight back, so the next command can be spoken at once.
   void _scheduleRestart() {
-    if (!_autoRestart || _stopping) return;
+    if (!_autoRestart || _stopping || _suppressRestart) return;
     _restartTimer?.cancel();
     _restartTimer = Timer(const Duration(milliseconds: 350), () {
-      if (!_autoRestart || _stopping) return;
+      if (!_autoRestart || _stopping || _suppressRestart) return;
       startListening();
     });
   }

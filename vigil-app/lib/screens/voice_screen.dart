@@ -50,6 +50,9 @@ class _VoiceScreenState extends State<VoiceScreen> {
   bool _busy = false;
   bool _handsFree = true;
   bool _speaking = false;
+  /// Set only when the user explicitly turns the mic off, so the
+  /// automatic re-arm does not fight a deliberate stop.
+  bool _micClosedByUser = false;
   String _transcript = '';
   String _reply = '';
   String _sttEngine = 'device';
@@ -73,7 +76,9 @@ class _VoiceScreenState extends State<VoiceScreen> {
     _wakeSub = _wakeWord.transcripts.listen(_onWakeTranscript);
     _micSub = _recognizer.transcripts.listen(_onHeard);
     _statusSub = _recognizer.status.listen(_onRecognizerStatus);
-    _recognizer.setAutoRestart(_handsFree);
+    // Re-arm after every command by default so the next utterance can be
+    // spoken at once. Speech suppresses the restart (echo guard).
+    _recognizer.setAutoRestart(true);
     _loadVoices();
     _loadEngines();
   }
@@ -181,7 +186,8 @@ class _VoiceScreenState extends State<VoiceScreen> {
   /// Hands-free keeps the microphone open between commands. A command gives
   /// way the moment it finishes, so the next one can be spoken at once.
   Future<void> _setHandsFree(bool on) async {
-    await _recognizer.setAutoRestart(on);
+    if (on) _micClosedByUser = false;
+    await _recognizer.setAutoRestart(true);
     if (!mounted) return;
     setState(() => _handsFree = on);
     if (on) {
@@ -193,6 +199,7 @@ class _VoiceScreenState extends State<VoiceScreen> {
       }
       if (mounted) setState(() => _listening = _recognizer.listening);
     } else {
+      _micClosedByUser = true;
       await _recognizer.stopListening();
       if (mounted) setState(() => _listening = false);
     }
@@ -274,15 +281,20 @@ class _VoiceScreenState extends State<VoiceScreen> {
     if (_sttEngine != 'assemblyai' && _recognizer.listening) {
       await _recognizer.stopListening();
     }
+    // Hold the mic shut for the duration of the reply.
+    await _recognizer.setRestartSuppression(true);
     try {
       await _ttsSvc.speak(spoken).timeout(const Duration(seconds: 8));
     } catch (_) {}
     if (mounted) setState(() => _speaking = false);
+    await _recognizer.setRestartSuppression(false);
     await _reopenMic();
   }
 
   Future<void> _reopenMic() async {
-    if (!_handsFree) return;
+    // Re-arm unconditionally: the next command should be speakable straight
+    // away. Hands-free only controls whether the mic stays open while idle.
+    if (!_handsFree && _micClosedByUser) return;
     if (_sttEngine == 'assemblyai') {
       await Future<void>.delayed(const Duration(milliseconds: 400));
       if (mounted) await _recordCloud();

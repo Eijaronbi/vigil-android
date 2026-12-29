@@ -7,6 +7,14 @@ import android.graphics.Rect
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
+import android.graphics.Path
+import android.os.Handler
+import android.os.Looper
+import android.view.GestureDescription
+import android.view.GestureResultCallback
 import android.view.accessibility.AccessibilityNodeInfo
 import kotlin.math.max
 import kotlin.math.min
@@ -16,6 +24,17 @@ class VigilAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
+        speedReceiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (intent?.action == ACTION_SET_SPEED) {
+                    val m = intent.getIntExtra(EXTRA_MULTIPLIER, DEFAULT_SWIPE_MULTIPLIER)
+                    setSwipeMultiplier(m)
+                    instance?.showSpeedOnOverlay()
+                }
+            }
+        }
+        runCatching { registerReceiver(speedReceiver, IntentFilter(ACTION_SET_SPEED)) }
+
         serviceInfo = serviceInfo.apply {
             eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
                 AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED or
@@ -195,6 +214,183 @@ class VigilAccessibilityService : AccessibilityService() {
             return done
         }
 
+        /** Live swipe speed multiplier (1x, 2x, 3x), set from the overlay chips. */
+        @Volatile
+        var swipeMultiplier: Int = DEFAULT_SWIPE_MULTIPLIER
+            private set
+
+        @Volatile
+        var continuousSwipeRunning: Boolean = false
+            private set
+
+        private val swipeHandler = Handler(Looper.getMainLooper())
+        private var speedReceiver: BroadcastReceiver? = null
+        private var continuousSwipeDirection: String? = null
+
+        /** Reveals the speed chips on the overlay while a swipe is running. */
+        fun showSpeedOnOverlay() {
+            val service = instance ?: return
+            VigilOverlayService.postStatus(
+                service,
+                listening = false,
+                status = if (continuousSwipeRunning) {
+                    "Swiping " + swipeMultiplier + "x \u2014 say \"stop swiping\""
+                } else {
+                    ""
+                },
+                multiplier = swipeMultiplier,
+            )
+        }
+
+        fun setSwipeMultiplier(multiplier: Int): Boolean {
+            swipeMultiplier = multiplier.coerceIn(1, 3)
+            return true
+        }
+
+        /** One real swipe gesture; blocking up to [GESTURE_TIMEOUT_MS]. */
+        fun swipeStep(direction: String, multiplier: Int = swipeMultiplier): Boolean {
+            val service = instance ?: return false
+            if (!agentSessionActive) return false
+            return service.performSwipeGesture(direction, multiplier, null)
+        }
+
+        /**
+         * Repeats [swipeStep] until [stopContinuousSwipe] is called, the session
+         * ends, or a gesture is cancelled. Backs "keep swiping down" and
+         * "swipe down three times".
+         */
+        fun startContinuousSwipe(direction: String, multiplier: Int = swipeMultiplier): Boolean {
+            val service = instance ?: return false
+            if (!agentSessionActive) return false
+            service.stopContinuousSwipe()
+            continuousSwipeDirection = direction
+            continuousSwipeRunning = true
+            service.showSpeedOnOverlay()
+
+            val runnable = object : Runnable {
+                override fun run() {
+                    if (!continuousSwipeRunning) return
+                    if (!agentSessionActive) {
+                        service.stopContinuousSwipe()
+                        return
+                    }
+                    service.performSwipeGesture(direction, multiplier) { ok ->
+                        if (!continuousSwipeRunning) return@performSwipeGesture
+                        if (!ok) {
+                            service.stopContinuousSwipe()
+                            return@performSwipeGesture
+                        }
+                        service.swipeHandler.postDelayed(this, intervalFor(multiplier))
+                    }
+                }
+            }
+            service.swipeHandler.postDelayed(runnable, 120L)
+            return true
+        }
+
+        fun stopContinuousSwipe(): Boolean {
+            continuousSwipeRunning = false
+            continuousSwipeDirection = null
+            val service = instance ?: return true
+            service.swipeHandler.removeCallbacksAndMessages(null)
+            service.showSpeedOnOverlay()
+            return true
+        }
+
+        /** Repeat count used by "swipe down three times". */
+        fun repeatCount(): Int = REPEAT_COUNT
+
+        /** Gesture duration shrinks as the multiplier grows so 3x covers ground faster. */
+        private fun durationFor(multiplier: Int): Long =
+            (BASE_SWIPE_DURATION_MS / multiplier.coerceAtLeast(1)).coerceAtLeast(120L)
+
+        /** Gap between repeated gestures also shrinks with the multiplier. */
+        private fun intervalFor(multiplier: Int): Long =
+            (BASE_SWIPE_INTERVAL_MS / multiplier.coerceAtLeast(1)).coerceAtLeast(180L)
+
+        /**
+         * Real touch swipe via [AccessibilityService.dispatchGesture]. The
+         * ACTION_SCROLL_* path only works on containers that advertise
+         * scrollability, which most feeds (Facebook, X, Instagram) do not, so
+         * gesture input is the reliable route. [onDone] is invoked on the main
+         * thread when the gesture finishes; pass null to block instead.
+         */
+        private fun performSwipeGesture(
+            direction: String,
+            multiplier: Int,
+            onDone: ((Boolean) -> Unit)?,
+        ): Boolean {
+            val service = instance ?: return false
+            val bounds = service.rootInActiveWindow?.boundsInWindow ?: return false
+            if (bounds.isEmpty) {
+                bounds.recycle()
+                return false
+            }
+
+            val goingDown = direction != "up"
+            // Scrolling content down moves the finger up the screen.
+            val travel = bounds.height() * SWIPE_FRACTION
+            val fromY = if (goingDown) bounds.bottom - travel else bounds.top + travel
+            val toY = if (goingDown) fromY - (travel + bounds.height() * 0.10f)
+                      else fromY + (travel + bounds.height() * 0.10f)
+            val x = bounds.centerX().toFloat()
+
+            val path = Path().apply {
+                moveTo(x, fromY)
+                lineTo(x, toY)
+            }
+            val stroke = GestureDescription.StrokeDescription(path, 0, durationFor(multiplier))
+            val gesture = GestureDescription.Builder().addStroke(stroke).build()
+            bounds.recycle()
+
+            val dispatched = runCatching {
+                service.dispatchGesture(gesture, object : GestureResultCallback() {
+                    override fun onCompleted(completedGesture: GestureDescription?) {
+                        onDone?.invoke(true) ?: latchComplete(true)
+                    }
+
+                    override fun onCancelled(cancelledGesture: GestureDescription?) {
+                        onDone?.invoke(false) ?: latchComplete(false)
+                    }
+                }, null)
+            }.getOrDefault(false)
+
+            if (!dispatched) {
+                onDone?.invoke(false) ?: latchComplete(false)
+                return false
+            }
+
+            if (onDone == null) {
+                latchAwait(GESTURE_TIMEOUT_MS)
+            }
+            return dispatched
+        }
+
+        private val latchLock = Any()
+        private var latchDone = false
+        private var latchResult = false
+
+        private fun latchComplete(result: Boolean) {
+            synchronized(latchLock) {
+                latchDone = true
+                latchResult = result
+                latchLock.notifyAll()
+            }
+        }
+
+        private fun latchAwait(timeoutMs: Long): Boolean {
+            synchronized(latchLock) {
+                latchDone = false
+                val deadline = System.currentTimeMillis() + timeoutMs
+                while (!latchDone) {
+                    val remaining = deadline - System.currentTimeMillis()
+                    if (remaining <= 0) break
+                    runCatching { latchLock.wait(remaining) }
+                }
+                return latchResult
+            }
+        }
+
         fun scroll(direction: String, slow: Boolean): Boolean {
             val service = instance ?: return false
             if (!agentSessionActive) return false
@@ -296,6 +492,9 @@ class VigilAccessibilityService : AccessibilityService() {
     override fun onUnbind(intent: Intent?): Boolean {
         instance = null
         agentSessionActive = false
+        stopContinuousSwipe()
+        runCatching { speedReceiver?.let { unregisterReceiver(it) } }
+        speedReceiver = null
         return super.onUnbind(intent)
     }
 }

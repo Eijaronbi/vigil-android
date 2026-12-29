@@ -608,6 +608,69 @@ class CommandCentre {
   }
 
   Future<CommandResult?> _routeAgent(String text) async {
+    // "stop swiping" halts the continuous swipe loop.
+    if (RegExp(r'\bstop\b.*\b(swiping|scrolling)\b').hasMatch(text)) {
+      final ok = await _capabilities.agentSwipeStop();
+      return CommandResult(
+        outcome: ok ? CommandOutcome.executed : CommandOutcome.unknown,
+        spoken: ok ? 'Stopped swiping.' : 'Nothing was swiping.',
+        mode: 'agent',
+        detail: {'action': 'agent_swipe_stop', 'ok': ok},
+      );
+    }
+
+    // "show the overlay" — talk to Vigil from inside another app.
+    if (RegExp(r'\b(show|open|turn on)\b.*\boverlay\b').hasMatch(text)) {
+      final ok = await _capabilities.overlayStart();
+      return CommandResult(
+        outcome: ok ? CommandOutcome.executed : CommandOutcome.unknown,
+        spoken: ok
+            ? 'Overlay is on.'
+            : 'I cannot draw over apps yet. Grant display over other apps first.',
+        mode: 'agent',
+        detail: {'action': 'overlay_start', 'ok': ok},
+      );
+    }
+
+    // "swipe speed 3x" / "at three times the speed"
+    if (RegExp(r'\bspeed\b').hasMatch(text) &&
+        RegExp(r'\b(swipe|swiping|scroll|scrolling)\b').hasMatch(text)) {
+      final wordToNum = <String, int>{
+        'one': 1, 'two': 2, 'three': 3, 'four': 4, 'five': 5,
+      };
+      String? found = RegExp(r'\b(\d)\s*(?:x|times)\b').firstMatch(text)?.group(1);
+      found ??= RegExp(r'\b(one|two|three|four|five)\b').firstMatch(text)?.group(1);
+      final wanted = int.tryParse(found ?? '') ??
+          wordToNum[RegExp(r'\b(one|two|three|four|five)\b').firstMatch(text)?.group(1) ?? ''] ??
+          1;
+      final applied = await _capabilities.agentSwipeSpeed(wanted);
+      return CommandResult(
+        outcome: applied > 0 ? CommandOutcome.executed : CommandOutcome.unknown,
+        spoken: 'Swiping at $applied times speed.',
+        mode: 'agent',
+        detail: {'action': 'agent_swipe_speed', 'multiplier': applied},
+      );
+    }
+
+    // "keep swiping down" — repeat until told to stop.
+    if (RegExp(r'\b(keep|continue|start)\b.*\b(swipe|swiping|scroll|scrolling)\b')
+        .hasMatch(text)) {
+      final direction = RegExp(r'\b(up|down|left|right)\b').firstMatch(text)?.group(1) ?? 'down';
+      final slow = RegExp(r'\b(slowly|slow)\b').hasMatch(text);
+      final ok = await _capabilities.agentSwipeContinuous(
+        direction,
+        multiplier: slow ? 1 : 2,
+      );
+      return CommandResult(
+        outcome: ok ? CommandOutcome.executed : CommandOutcome.unknown,
+        spoken: ok
+            ? 'Still swiping $direction. Say stop swiping to halt.'
+            : 'I cannot swipe right now.',
+        mode: 'agent',
+        detail: {'action': 'agent_swipe_continuous', 'direction': direction, 'ok': ok},
+      );
+    }
+
     if (RegExp(r'\b(keep\s+)?swiping?\s+(\w+)\s+(slowly|slow)\b').hasMatch(text) ||
         RegExp(r'\bkeep\s+scrolling?\s+(\w+)\s+(slowly|slow)\b').hasMatch(text)) {
       final match = RegExp(r'\b(swiping?|scrolling?)\s+(up|down)\s+(slowly|slow)\b')
@@ -624,12 +687,14 @@ class CommandCentre {
     if (RegExp(r'\b(swipe|scroll)\b\s+(up|down)\b').hasMatch(text)) {
       final match = RegExp(r'\b(swipe|scroll)\b\s+(up|down)\b').firstMatch(text);
       final direction = match?.group(2) ?? 'down';
-      final ok = await _capabilities.agentScroll(direction);
+      // Real gesture first (works in feeds); coarse scroll action as fallback.
+      var ok = await _capabilities.agentSwipe(direction);
+      if (!ok) ok = await _capabilities.agentScroll(direction);
       return CommandResult(
         outcome: ok ? CommandOutcome.executed : CommandOutcome.unknown,
-        spoken: ok ? 'Scrolling $direction.' : 'I cannot scroll right now.',
+        spoken: ok ? 'Swiping $direction.' : 'I cannot swipe right now.',
         mode: 'agent',
-        detail: {'action': 'agent_scroll', 'direction': direction, 'ok': ok},
+        detail: {'action': 'agent_swipe', 'direction': direction, 'ok': ok},
       );
     }
     if (RegExp(r'\btap\b\s+(.+)$').hasMatch(text)) {
@@ -806,6 +871,11 @@ class CommandCentre {
         'battery',
         'contact_call',
         'agent_scroll',
+        'agent_swipe',
+        'agent_swipe_continuous',
+        'agent_swipe_stop',
+        'agent_swipe_speed',
+        'overlay_start',
         'agent_tap',
         'agent_type',
         'agent_open_app',
@@ -850,13 +920,54 @@ class CommandCentre {
 
   /// Fills the placeholders in an intent with the slots the model filled in,
   /// so "open APP" with label "whatsapp" replays as "open whatsapp".
+  /// Maps an LLM intent onto the deterministic command text the routers
+  /// understand. Without this the model's decision has nothing to replay and
+  /// the utterance dead-ends in "I do not know that command".
   static String _replayText(String intent, Map<String, dynamic> slots) {
+    final verb = intent.trim().toLowerCase();
+    String slot(String key, [String fallback = '']) =>
+        (slots[key]?.toString().trim().isNotEmpty ?? false)
+            ? slots[key].toString().trim()
+            : fallback;
+
+    // Swipe family — the LLM chooses direction and speed.
+    if (verb.contains('swipe_stop') || verb.contains('stop_swip')) {
+      return 'stop swiping';
+    }
+    if (verb.contains('swipe_continuous') ||
+        verb.contains('keep_swiping') ||
+        verb.contains('continue_swip')) {
+      final direction = slot('direction', 'down');
+      return 'keep swiping $direction';
+    }
+    if (verb.contains('swipe_speed') || verb.contains('set_speed')) {
+      final multiplier = slot('multiplier', slot('speed', '2'));
+      return 'swipe speed $multiplier x';
+    }
+    if (verb.contains('swipe') || verb.contains('scroll')) {
+      final direction = slot('direction', 'down');
+      final multiplier = slot('multiplier');
+      return multiplier.isEmpty
+          ? 'swipe $direction'
+          : 'swipe speed $multiplier x';
+    }
+
+    // Overlay — speak to Vigil from inside another app.
+    if (verb.contains('overlay_start') || verb.contains('show_overlay')) {
+      return 'show overlay';
+    }
+    if (verb.contains('overlay_stop') || verb.contains('hide_overlay')) {
+      return 'hide overlay';
+    }
+
     var text = intent;
     const textSlots = <String, String>{
       'APP': 'label',
       'LABEL': 'target',
       'NAME': 'name',
       'TEXT': 'text',
+      'DIRECTION': 'direction',
+      'MULTIPLIER': 'multiplier',
     };
     textSlots.forEach((placeholder, key) {
       final value = slots[key]?.toString() ?? '';

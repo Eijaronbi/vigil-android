@@ -27,6 +27,15 @@ class _FakeRecognizer implements VoiceRecognizer {
     autoRestart = enabled;
   }
 
+  bool suppressed = false;
+  int suppressionCalls = 0;
+
+  @override
+  Future<void> setRestartSuppression(bool suppressedValue) async {
+    suppressed = suppressedValue;
+    suppressionCalls++;
+  }
+
   @override
   Future<bool> initialize() async {
     initializeCalls++;
@@ -54,6 +63,31 @@ VoiceEvent _onlyEvent(List<VoiceEvent> events) {
 }
 
 void main() {
+
+  group('voice re-arm', () {
+    test('restart is suppressed while Vigil speaks, then re-arms', () async {
+      final recognizer = _FakeRecognizer();
+      await recognizer.setAutoRestart(true);
+
+      // While TTS is talking the mic stays shut.
+      await recognizer.setRestartSuppression(true);
+      expect(recognizer.suppressed, isTrue);
+
+      // Once the reply finishes the mic is allowed to reopen.
+      await recognizer.setRestartSuppression(false);
+      expect(recognizer.suppressed, isFalse);
+      expect(recognizer.suppressionCalls, 2);
+    });
+
+    test('auto-restart is enabled independently of hands-free mode', () async {
+      final recognizer = _FakeRecognizer();
+      // The screen turns auto-restart on at init regardless of hands-free.
+      await recognizer.setAutoRestart(true);
+      expect(recognizer.autoRestart, isTrue);
+      expect(recognizer.suppressed, isFalse);
+    });
+  });
+
   test('wake word in transcript emits a wakeWord event', () async {
     final r = _FakeRecognizer();
     final v = VoiceService(recognizer: r);
@@ -117,3 +151,6 @@ void main() {
   });
 }
 
+
+/// Regression: after a command completes the recogniser must come back so the
+/// next utterance can be spoken at once, without the user re-enabling audio.

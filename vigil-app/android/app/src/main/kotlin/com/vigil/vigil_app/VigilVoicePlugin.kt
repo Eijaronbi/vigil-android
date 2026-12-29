@@ -505,6 +505,47 @@ class VigilVoicePlugin :
                 val slow = call.argument<Boolean>("slow") ?: false
                 result.success(VigilAccessibilityService.scroll(direction, slow))
             }
+            // Real touch swipe (dispatchGesture) so feeds that do not advertise
+            // scrollability can still be scrolled by voice.
+            "agent_swipe" -> {
+                val direction = call.argument<String>("direction") ?: "down"
+                val multiplier = call.argument<Int>("multiplier")
+                    ?: VigilAccessibilityService.swipeMultiplier
+                result.success(VigilAccessibilityService.swipeStep(direction, multiplier))
+            }
+            "agent_swipe_continuous" -> {
+                val direction = call.argument<String>("direction") ?: "down"
+                val multiplier = call.argument<Int>("multiplier")
+                    ?: VigilAccessibilityService.swipeMultiplier
+                result.success(VigilAccessibilityService.startContinuousSwipe(direction, multiplier))
+            }
+            "agent_swipe_stop" ->
+                result.success(VigilAccessibilityService.stopContinuousSwipe())
+            "agent_swipe_speed" -> {
+                val multiplier = call.argument<Int>("multiplier") ?: 1
+                VigilAccessibilityService.setSwipeMultiplier(multiplier)
+                VigilAccessibilityService.showSpeedOnOverlay()
+                result.success(VigilAccessibilityService.swipeMultiplier)
+            }
+            // Always-on overlay: talk to Vigil from inside any other app.
+            "overlay_start" -> {
+                val ctx = applicationContext
+                if (VigilOverlayService.canDraw(ctx)) {
+                    VigilOverlayService.start(ctx)
+                    result.success(true)
+                } else {
+                    result.error("permission", "draw-over-apps permission not granted", null)
+                }
+            }
+            "overlay_stop" -> {
+                VigilOverlayService.stop(applicationContext)
+                result.success(true)
+            }
+            "overlay_can_draw" -> result.success(VigilOverlayService.canDraw(applicationContext))
+            "overlay_status" -> {
+                VigilAccessibilityService.showSpeedOnOverlay()
+                result.success(true)
+            }
             "agent_observe" -> result.success(VigilAccessibilityService.observe())
             "agent_send_message" -> {
                 val text = call.argument<String>("text")

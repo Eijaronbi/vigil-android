@@ -233,6 +233,39 @@ class DeviceCapabilityService {
       }) ??
       false;
 
+  /// One real touch swipe via dispatchGesture. [multiplier] 1..3 scales speed.
+  Future<bool> agentSwipe(String direction, {int multiplier = 1}) async =>
+      await _invoke<bool>('agent_swipe', {
+        'direction': direction,
+        'multiplier': multiplier,
+      }) ??
+      false;
+
+  /// Repeats the swipe until [agentSwipeStop]. Backs "keep swiping down".
+  Future<bool> agentSwipeContinuous(String direction, {int multiplier = 1}) async =>
+      await _invoke<bool>('agent_swipe_continuous', {
+        'direction': direction,
+        'multiplier': multiplier,
+      }) ??
+      false;
+
+  Future<bool> agentSwipeStop() async =>
+      await _invoke<bool>('agent_swipe_stop') ?? false;
+
+  /// Sets the live swipe speed and shows it on the overlay. Returns the value applied.
+  Future<int> agentSwipeSpeed(int multiplier) async =>
+      await _invoke<int>('agent_swipe_speed', {'multiplier': multiplier}) ?? 0;
+
+  /// Draws the always-on overlay above other apps.
+  Future<bool> overlayStart() async =>
+      await _invoke<bool>('overlay_start') ?? false;
+
+  Future<bool> overlayStop() async =>
+      await _invoke<bool>('overlay_stop') ?? false;
+
+  Future<bool> overlayCanDraw() async =>
+      await _invoke<bool>('overlay_can_draw') ?? false;
+
   Future<Map<String, dynamic>> agentObserve() async {
     final raw = await _invoke<Map<dynamic, dynamic>>('agent_observe');
     if (raw == null) return const {};

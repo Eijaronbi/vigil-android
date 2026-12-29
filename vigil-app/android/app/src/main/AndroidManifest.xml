@@ -94,6 +94,11 @@
             android:name=".VigilForegroundService"
             android:foregroundServiceType="microphone|dataSync"
             android:exported="false" />
+
+        <!-- Grammarly-style always-on voice overlay drawn above every app. -->
+        <service
+            android:name=".VigilOverlayService"
+            android:exported="false" />
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and

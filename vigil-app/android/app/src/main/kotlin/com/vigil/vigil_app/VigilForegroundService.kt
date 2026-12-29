@@ -45,6 +45,16 @@ class VigilForegroundService : Service(), RecognitionListener {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // The overlay pill drives listening without the app being opened.
+        if (intent != null && intent.hasExtra(EXTRA_START_LISTENING)) {
+            val wantListening = intent.getBooleanExtra(EXTRA_START_LISTENING, false)
+            if (wantListening) beginListening() else endListening()
+        }
+
+        // Keep the always-on overlay in step with the recogniser.
+        if (VigilOverlayService.canDraw(this)) {
+            VigilOverlayService.start(this)
+        }
         val text = intent?.getStringExtra("text") ?: "Vigil is listening"
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
         manager?.notify(NOTIFICATION_ID, buildNotification(text))
@@ -225,6 +235,8 @@ class VigilForegroundService : Service(), RecognitionListener {
     companion object {
         const val CHANNEL_ID = "vigil_service"
         const val NOTIFICATION_ID = 4711
+        /** Start (true) or stop (false) the recogniser from the overlay pill. */
+        const val EXTRA_START_LISTENING = "start_listening"
         private const val WAKE_LOCK_TAG = "vigil:voice"
         private const val WAKE_LOCK_TIMEOUT_MS = 10 * 60 * 1000L
         private const val WAKE_LOCK_REFRESH_MS = 5 * 60 * 1000L
