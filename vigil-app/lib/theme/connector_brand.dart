@@ -19,6 +19,16 @@ class ConnectorBrand {
     'slack': (icon: FontAwesomeIcons.slack, color: Color(0xFFE01E5A)),
     'x': (icon: FontAwesomeIcons.xTwitter, color: Color(0xFF1DA1F2)),
     'twitter': (icon: FontAwesomeIcons.xTwitter, color: Color(0xFF1DA1F2)),
+    'claude': (icon: FontAwesomeIcons.asterisk, color: Color(0xFFD97757)),
+    'codex': (icon: FontAwesomeIcons.terminal, color: Color(0xFF10A37F)),
+    'agent_acp': (icon: FontAwesomeIcons.diagramProject, color: Color(0xFF9B8AFB)),
+    'agent_opencode': (icon: FontAwesomeIcons.terminal, color: Color(0xFF00FF41)),
+    'agent_openai': (icon: FontAwesomeIcons.robot, color: Color(0xFF74AA9C)),
+    'n8n': (icon: FontAwesomeIcons.sitemap, color: Color(0xFFEA4B71)),
+    'openclaw': (icon: FontAwesomeIcons.otter, color: Color(0xFFFF6B35)),
+    'openai': (icon: FontAwesomeIcons.brain, color: Color(0xFF74AA9C)),
+    'github': (icon: FontAwesomeIcons.github, color: Color(0xFFE0E0E0)),
+    'generic_http': (icon: FontAwesomeIcons.plug, color: AppTheme.dim),
   };
 
   static ({FaIconData icon, Color color}) forName(String iconName) =>

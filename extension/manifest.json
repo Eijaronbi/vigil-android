@@ -4,7 +4,7 @@
   "version": "1.1.0",
   "description": "Monitors WhatsApp Web, reads important messages aloud via Vigil dashboard",
   "permissions": ["storage", "alarms", "tts", "notifications"],
-  "host_permissions": ["https://web.whatsapp.com/*", "http://localhost:8002/*", "http://127.0.0.1:8002/*"],
+  "host_permissions": ["https://web.whatsapp.com/*", "http://localhost:8000/*", "http://127.0.0.1:8000/*"],
   "optional_host_permissions": ["https://*/*", "http://*/*"],
   "background": {"service_worker": "background.js"},
   "content_scripts": [{

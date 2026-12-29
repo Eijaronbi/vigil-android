@@ -5,9 +5,19 @@ import '../theme/app_theme.dart';
 import '../theme/terminal_widgets.dart';
 
 class SettingsScreen extends StatefulWidget {
-  const SettingsScreen({super.key, required this.state, this.store});
+  const SettingsScreen({
+    super.key,
+    required this.state,
+    this.store,
+    this.onOperatorSpace,
+  });
   final AppState state;
   final SettingsStore? store;
+
+  /// Optional sign-in, offered here because Vigil itself never needs it.
+
+  /// Opens the operator space with the admin password.
+  final VoidCallback? onOperatorSpace;
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
@@ -128,6 +138,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ],
             ),
           ),
+          if (widget.onOperatorSpace != null) ...[
+            const SizedBox(height: 14),
+            _panel(
+              title: 'ACCOUNT',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Vigil runs free with no account. Open the operator space '
+                    'to manage the connectors and the alerts.',
+                    style: const TextStyle(fontSize: 12, color: AppTheme.dim, height: 1.5),
+                  ),
+                  const SizedBox(height: 12),
+                  TermButton(
+                    key: const Key('settings-operator'),
+                    label: '[ operator space ]',
+                    variant: 'ghost',
+                    small: true,
+                    onPressed: widget.onOperatorSpace,
+                  ),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 14),
           _panel(
             title: 'SERVER',
@@ -153,12 +187,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   children: [
                     const Text('mode',
                         style: TextStyle(color: AppTheme.dim, fontSize: 12)),
-                    Text(
-                      widget.state.isLive
-                          ? 'LIVE (FastAPI connected)'
-                          : 'MOCK (offline demo)',
-                      style:
-                          const TextStyle(color: AppTheme.amber, fontSize: 12),
+                    Flexible(
+                      child: Text(
+                        widget.state.isLive
+                            ? 'LIVE (FastAPI connected)'
+                            : 'MOCK (offline demo)',
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.right,
+                        style:
+                            const TextStyle(color: AppTheme.amber, fontSize: 12),
+                      ),
                     ),
                   ],
                 ),

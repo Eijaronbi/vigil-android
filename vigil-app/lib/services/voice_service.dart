@@ -19,14 +19,20 @@ abstract class VoiceRecognizer {
   Future<void> startListening();
   Future<void> stopListening();
   Stream<String> get transcripts;
+  Stream<bool> get status;
   bool get listening;
+  Future<void> setAutoRestart(bool enabled);
 }
 
 /// Default recognizer backed by the speech_to_text plugin.
 class SpeechToTextRecognizer implements VoiceRecognizer {
   final stt.SpeechToText _speech = stt.SpeechToText();
   final _transcripts = StreamController<String>.broadcast(sync: true);
+  final _statuses = StreamController<bool>.broadcast(sync: true);
   bool _listening = false;
+  bool _autoRestart = false;
+  bool _stopping = false;
+  Timer? _restartTimer;
 
   @override
   bool get listening => _listening;
@@ -35,12 +41,28 @@ class SpeechToTextRecognizer implements VoiceRecognizer {
   Stream<String> get transcripts => _transcripts.stream;
 
   @override
+  Stream<bool> get status => _statuses.stream;
+
+  @override
+  Future<void> setAutoRestart(bool enabled) async {
+    _autoRestart = enabled;
+  }
+
+  @override
   Future<bool> initialize() async {
     final ok = await _speech.initialize(
-      onError: (_) => _listening = false,
+      onError: (_) {
+        _listening = false;
+        _statuses.add(false);
+      },
       onStatus: (status) {
         if (status == 'notListening' || status == 'done') {
           _listening = false;
+          _statuses.add(false);
+          _scheduleRestart();
+        } else if (status == 'listening') {
+          _listening = true;
+          _statuses.add(true);
         }
       },
     );
@@ -49,7 +71,11 @@ class SpeechToTextRecognizer implements VoiceRecognizer {
 
   @override
   Future<void> startListening() async {
+    _stopping = false;
+    _restartTimer?.cancel();
+    _restartTimer = null;
     _listening = true;
+    _statuses.add(true);
     await _speech.listen(
       onResult: (result) {
         final words = result.recognizedWords.trim();
@@ -64,9 +90,24 @@ class SpeechToTextRecognizer implements VoiceRecognizer {
     );
   }
 
+  /// The recognizer stops itself after each final phrase. In hands-free mode
+  /// it comes straight back, so the next command can be spoken at once.
+  void _scheduleRestart() {
+    if (!_autoRestart || _stopping) return;
+    _restartTimer?.cancel();
+    _restartTimer = Timer(const Duration(milliseconds: 350), () {
+      if (!_autoRestart || _stopping) return;
+      startListening();
+    });
+  }
+
   @override
   Future<void> stopListening() async {
+    _stopping = true;
+    _restartTimer?.cancel();
+    _restartTimer = null;
     _listening = false;
+    _statuses.add(false);
     await _speech.stop();
   }
 }

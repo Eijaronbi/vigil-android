@@ -28,8 +28,18 @@ def override_get_db():
         db.close()
 
 
-app.dependency_overrides[get_db] = override_get_db
 client = TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def use_this_database():
+    previous = app.dependency_overrides.get(get_db)
+    app.dependency_overrides[get_db] = override_get_db
+    yield
+    if previous is not None:
+        app.dependency_overrides[get_db] = previous
+    else:
+        app.dependency_overrides.pop(get_db, None)
 
 
 @pytest.fixture(autouse=True)
@@ -314,13 +324,20 @@ class TestAuth:
         assert resp.status_code == 401
 
     def test_admin_login_correct_password(self, db, monkeypatch):
-        monkeypatch.setattr("backend.config.settings.auth_password", "vigil")
+        monkeypatch.setattr("backend.config.settings.admin_password", "night-watch")
         monkeypatch.setattr("backend.routers.auth.settings", __import__("backend.config", fromlist=["settings"]).settings)
-        resp = client.post("/api/auth/admin-login", json={"password": "vigil"})
+        resp = client.post("/api/auth/admin-login", json={"password": "night-watch"})
         assert resp.status_code == 200
         data = resp.json()
         assert "token" in data
         assert data["token"] != ""
+
+    def test_admin_login_rejects_the_default_password(self, db, monkeypatch):
+        monkeypatch.setattr("backend.config.settings.admin_password", "")
+        monkeypatch.setattr("backend.config.settings.auth_password", "vigil")
+        monkeypatch.setattr("backend.routers.auth.settings", __import__("backend.config", fromlist=["settings"]).settings)
+        resp = client.post("/api/auth/admin-login", json={"password": "vigil"})
+        assert resp.status_code == 401
 
 
 class TestMessageDeduplication:

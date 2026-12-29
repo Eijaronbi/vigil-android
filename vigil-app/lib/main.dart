@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'api/api_client.dart';
-import 'api/mock_api_client.dart';
 import 'screens/shell_screen.dart';
 import 'services/auth_service.dart';
 import 'services/notification_service.dart';
@@ -24,8 +23,7 @@ Future<void> main() async {
   final speak = NotificationSpeakService(TTSService(),
       notifications: notifications, reply: reply);
 
-  final state =
-      AppState.withLive(api, fallback: () => MockApiClient(), speak: speak);
+  final state = AppState.withLive(api, speak: speak);
   await state.init(auth: auth, settings: store);
   runApp(VigilApp(state: state, store: store));
 }

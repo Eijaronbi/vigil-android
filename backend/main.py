@@ -28,7 +28,7 @@ from backend.observability import (
     route_label,
 )
 from backend.routers.auth import decode_token, get_current_user
-from backend.routers import alerts, auth, call_messages, chat, config_api, dashboard, expected_messages, groups, integrations, messages, production_auth, public, rules, sources, targets, vault, webhooks
+from backend.routers import admin, agents, alerts, auth, call_messages, chat, config_api, connectors, dashboard, expected_messages, groups, integrations, messages, production_auth, public, rules, sources, targets, vault, voice, webhooks
 from backend.tts import TTSEngine
 
 tts_engine: TTSEngine | None = None
@@ -52,6 +52,12 @@ async def lifespan(app):
         )
     tts_engine = TTSEngine()
     init_db()
+    try:
+        from backend.rls import enable_rls
+
+        enable_rls(engine)
+    except Exception:
+        logging.getLogger("vigil.rls").exception("row level security setup failed")
     from backend.database import SessionLocal
     from backend.models import User
 
@@ -243,6 +249,7 @@ app.add_middleware(
 )
 
 app.include_router(auth.router)
+app.include_router(admin.router)
 app.include_router(production_auth.router)
 app.include_router(messages.router)
 app.include_router(groups.router)
@@ -259,6 +266,9 @@ app.include_router(expected_messages.router)
 app.include_router(alerts.router)
 app.include_router(call_messages.router)
 app.include_router(integrations.router)
+app.include_router(voice.router)
+app.include_router(agents.router)
+app.include_router(connectors.router)
 
 
 @app.middleware("http")
@@ -378,12 +388,23 @@ async def health():
     active_bots = sum(
         1 for v in user_telegram_watchers.values() if v.get("running")
     )
+    rls = {"enabled": False, "dialect": engine.dialect.name, "tables": []}
+    try:
+        from backend.rls import rls_status
+
+        rls = rls_status(engine)
+    except Exception:
+        logging.getLogger("vigil.rls").exception("could not read the rls status")
+    from backend.llm_pool import llm_pool
+
     return {
         "status": "healthy",
         "version": "2.0.0",
         "uptime_seconds": int(time.time() - START_TIME),
         "database": engine.dialect.name,
         "active_telegram_bots": active_bots,
+        "rls": rls,
+        "model_pool": llm_pool.state(),
     }
 
 

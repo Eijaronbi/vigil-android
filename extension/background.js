@@ -1,7 +1,7 @@
 // MV3 service workers have no localStorage or window.speechSynthesis.
 let waConnected = false;
 let authToken = "";
-let cachedBackend = "http://localhost:8002";
+let cachedBackend = "http://localhost:8000";
 let autoSendReplies = false;
 let importanceThreshold = 6;
 let speechQueue = [];

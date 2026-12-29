@@ -11,6 +11,7 @@ void main() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
       calls.add(call);
+      if (call.method == 'wake_start') return true;
       return null;
     });
     final w = WakeWordService();

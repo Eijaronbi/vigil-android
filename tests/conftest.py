@@ -59,4 +59,13 @@ def reset_http_rate_limits():
 
     middleware.REQUEST_COUNTS.clear()
     middleware.AUTH_FAILURES.clear()
+    middleware.AUTH_REQUESTS.clear()
+    redis = middleware._redis()
+    if redis is not None:
+        try:
+            for pattern in ("vigil:authreq:*", "vigil:rl:*", "vigil:authfail:*"):
+                for key in redis.scan_iter(match=pattern):
+                    redis.delete(key)
+        except Exception:
+            pass
     yield

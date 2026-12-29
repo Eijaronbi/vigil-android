@@ -6,13 +6,19 @@ import 'package:vigil_app/screens/connectors_screen.dart';
 import 'package:vigil_app/state/app_state.dart';
 
 void main() {
-  testWidgets('shows 9 connectors and opens the connect wizard', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(800, 1400));
+  testWidgets('lists every connector on its own card', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 2400));
     final state = AppState(MockApiClient());
     await state.init();
     await tester.pumpWidget(MaterialApp(home: ConnectorsScreen(state: state)));
+    await tester.pumpAndSettle();
 
     expect(find.text('connectors'), findsOneWidget);
+    expect(find.text('channels'), findsOneWidget);
+    expect(find.text('agents & integrations'), findsOneWidget);
+    expect(find.text('agents & integrations'), findsOneWidget);
+    expect(find.text('Interactive mode'), findsOneWidget);
+
     for (final name in [
       'Telegram',
       'WhatsApp',
@@ -22,26 +28,50 @@ void main() {
       'RSS',
       'Discord',
       'Slack',
-      'X / Web',
+      'X / Twitter',
+      'Claude Code',
+      'Codex',
+      'n8n',
     ]) {
-      expect(find.text(name), findsOneWidget);
+      expect(find.text(name), findsOneWidget, reason: '$name must be listed');
     }
-    expect(find.text('[ connect ]'), findsNWidgets(6));
-    expect(find.text('[ connected ]'), findsNWidgets(3));
 
-    await tester.tap(find.text('[ connect ]').first);
+    expect(find.text('https://t.me/Vigil_watch_bot'), findsOneWidget);
+    expect(find.text('OPEN'), findsOneWidget);
+    expect(find.text('[ watch ]'), findsOneWidget);
+
+    state.dispose();
+    await tester.binding.setSurfaceSize(null);
+  });
+
+  testWidgets('opens the connect wizard of one connector', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 2400));
+    final state = AppState(MockApiClient());
+    await state.init();
+    await tester.pumpWidget(MaterialApp(home: ConnectorsScreen(state: state)));
+    await tester.pumpAndSettle();
+
+    final telegram = find.text('Telegram');
+    await tester.scrollUntilVisible(telegram, 200);
+    await tester.ensureVisible(telegram);
+    await tester.pumpAndSettle();
+
+    final watch = find.text('[ watch ]').first;
+    await tester.tap(watch);
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('connect gmail'), findsOneWidget);
-    expect(find.text('save'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text('Watch a group or person'), findsOneWidget);
+    expect(find.text('Connect bot token'), findsOneWidget);
+    expect(find.text('GROUP, CHANNEL OR PERSON'), findsOneWidget);
+    expect(find.textContaining('Add @Vigil_watch_bot'), findsWidgets);
 
     await tester.tap(find.text('cancel'));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('save'), findsNothing);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('GROUP, CHANNEL OR PERSON'), findsNothing);
 
     state.dispose();
     await tester.binding.setSurfaceSize(null);
   });
 }
-

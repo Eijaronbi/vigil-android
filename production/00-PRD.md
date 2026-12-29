@@ -139,6 +139,12 @@ the payment notification cannot act on it.
 > channel, decides what matters to you, tells you in your own voice, and takes the
 > next step inside real apps — with your confirmation, on your device, with a record
 > you can verify.
+>
+> **VIGIL is also the voice surface for the coding agents you already run.** It does
+> not host agents. You point Vigil at the agent server on your own machine or host —
+> opencode, an ACP server for Claude Code or Codex, or any OpenAI-compatible
+> gateway — and Vigil syncs its sessions, posts the prompt you spoke, waits for the
+> agent, and reads the answer back in plain speech.
 
 **VIGIL is not:** another chatbot; a WhatsApp/Gmail/OPAY replacement; a bank,
 custodian or money transmitter; a general Android OS; a userbot; a fully autonomous
@@ -244,6 +250,9 @@ testable acceptance criteria. Requirement IDs are quoted in commits and tests.
 | FR-CON-08 | P1 | MCP server connector for tool-calling sources | Tool list discovered and callable with per-user auth |
 | FR-CON-09 | P1 | Community manifest import with a review status | Unreviewed manifests cannot run in production |
 | FR-CON-10 | P0 | SSRF protection for all outbound connector calls | Private IPs, metadata endpoints and redirects to them are blocked |
+| FR-CON-11 | P0 | WhatsApp through a linked device session (Baileys sidecar) | The user links by QR or pairing code; the sidecar keeps one session per user |
+| FR-CON-12 | P0 | One connector API for every messaging app | Chats, messages, send, read and resolve are the same calls for WhatsApp and Telegram |
+| FR-CON-13 | P0 | Every connector is drivable by voice | "What did David say" reads the chat; "tell David I am on my way" sends it after one confirmation |
 
 ### 8.3 Messages, classification and alerts
 
@@ -274,6 +283,16 @@ testable acceptance criteria. Requirement IDs are quoted in commits and tests.
 | FR-VOICE-08 | P0 | Spoken result replaces "executing" state | UI never remains stuck on executing |
 | FR-VOICE-09 | P1 | Multi-turn slot filling ("buy data" → "which plan?") | Session retains slots for 60 s |
 | FR-VOICE-10 | P0 | Offline T0 commands work with no network | Torch, media, volume, app launch, battery |
+| FR-VOICE-11 | P0 | Command centre routes device, music, agent and vigil requests | "torch on", "play music", "swipe down slowly", "pause alerts" each hit one route |
+| FR-VOICE-12 | P0 | Music mode is separate from the device route | "forward to three minutes" reaches the media session, never the generic volume path |
+| FR-VOICE-13 | P0 | Agent ask routes to the connected agent server | "ask claude to fix the failing test" posts that prompt and returns a spoken summary |
+| FR-VOICE-14 | P0 | Interactive mode is an explicit toggle | With it off, screen actions are refused; with it on, the accessibility service acts on the tree |
+| FR-VOICE-15 | P0 | Unknown commands always reach the model | No utterance ends in "I do not know that command" without a model attempt and one clarifying question |
+| FR-VOICE-16 | P0 | Cloud tools are always available to the agent | Search (Bing, DuckDuckGo, Jina, Serper), page fetch, agent servers (Claude, Codex, ChatGPT, opencode) and n8n workflows run server-side |
+| FR-VOICE-17 | P0 | Listening continues with the screen off | The foreground service owns the recogniser and the wake lock; transcripts arrive with the phone locked |
+| FR-VOICE-18 | P1 | A dedicated hands-free music surface exists, separate from the command centre | Its own mic captures "next", "play this song", "pause", "forward 20 seconds" and drives the media session directly, without routing through the main command centre |
+| FR-VOICE-19 | P1 | Cloud ASR is an optional fallback to on-device STT | When on-device recognition is unavailable or returns nothing, audio may be transcribed by a server-side provider (AssemblyAI); the key stays on the server and never ships to the device |
+| FR-VOICE-20 | P1 | Third-party apps (e.g. Facebook) are acted on only through interactive mode | With interactive mode off, no Facebook action executes; with it on, actions go through the accessibility tree, never a private API |
 
 ### 8.5 Android capabilities
 
@@ -289,6 +308,7 @@ The canonical list, arguments, permissions and confirmation classes live in
 | FR-CAP-05 | P0 | Foreground service keeps voice alive with the app backgrounded | Service survives 30 min screen-off test |
 | FR-CAP-06 | P0 | Accessibility service is read-only unless the agent session is active | No action calls outside an agent session |
 | FR-CAP-07 | P0 | No capability claims "ready" unless the permission check passes | Settings shows a truthful reason when it does not |
+| FR-CAP-08 | P0 | The app streams captured notifications into an in-app inbox and replies in place | A new notification appears in the inbox within 2 s; the reply button appears only when the notification advertises a direct-reply action |
 
 ### 8.6 Closed-app agent (OPAY first)
 
@@ -348,6 +368,32 @@ VIGIL never holds funds, keys or passwords.
 | FR-BIZ-05 | P2 | Voice API keys, quotas and docs | Metered request returns 402 when quota exhausted |
 
 ---
+
+### 8.10 Bring-your-own agent servers
+
+Vigil connects to agent servers the user runs. It never hosts, proxies or stores
+an agent's credentials beyond the encrypted tenant vault, and it never runs an
+agent on the user's behalf.
+
+| ID | Pri | Requirement | Acceptance |
+|---|---|---|---|
+| FR-AS-01 | P0 | User connects an agent server with a base URL and optional token | Connection succeeds only after a live health probe of that server |
+| FR-AS-02 | P0 | Three adapters ship: opencode, ACP, OpenAI-compatible | Each adapter passes the same contract test suite |
+| FR-AS-03 | P0 | Sessions on the server are listed and can be selected | The app shows the server's own session ids and titles |
+| FR-AS-04 | P0 | A voice prompt is posted to the selected session | The exact transcript arrives at the agent server unmodified |
+| FR-AS-05 | P0 | The agent's answer is summarised for speech | Reply is returned raw plus a spoken summary; both are stored |
+| FR-AS-06 | P0 | No agent server connected is stated plainly | "ask my agent ..." answers with the setup instruction, never a fake reply |
+| FR-AS-07 | P1 | Multiple servers can be connected side by side | The user picks which one receives a given prompt |
+| FR-AS-08 | P1 | Agent output can request phone actions | A device action returned by an agent is executed through the same confirmation path as a voice action |
+
+**Adapters**
+
+| Adapter | Endpoint shape | Session source |
+|---|---|---|
+| `agent_opencode` | `opencode serve` HTTP API (`/api/session`, `/api/session/{id}/prompt`) | The server's own session list |
+| `agent_acp` | Agent Client Protocol, JSON-RPC 2.0 (`session/new`, `session/prompt`) | Sessions started through Vigil |
+| `agent_openai` | `/chat/completions` on any compatible gateway | History mirrored by Vigil |
+
 
 ## 9. Non-functional requirements
 

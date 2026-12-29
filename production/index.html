@@ -278,9 +278,9 @@ footer p { font-family: var(--ff-mono); font-size: 0.78rem; color: var(--c-text-
 <section class="hero">
 <div class="container">
 <div class="hero-content">
-<div class="cursor-line"><span>●</span> vigil v1.0 — cross-platform message monitor</div>
-<h1>Never miss <span>what matters.</span></h1>
-<p>You can't read every message. Vigil reads them for you — aloud. It listens across WhatsApp, Telegram, Twitter, and Gmail. When it detects messages you classify as important, it speaks up. Hands-free awareness, always on.</p>
+<div class="cursor-line"><span>●</span> vigil v1.0 — attention infrastructure</div>
+<h1>The layer that <span>never sleeps.</span></h1>
+<p>Vigil is infrastructure for attention. It watches the channels you already use, decides what matters, and pushes it to you by voice — on your phone, in your car, or through the agent servers you already run. You bring the agents; Vigil wires the loop.</p>
 <div class="hero-actions">
 <button class="btn-primary" onclick="document.getElementById('download').scrollIntoView({behavior:'smooth'})">download now →</button>
 <button class="btn-secondary" onclick="document.getElementById('dashboard').scrollIntoView({behavior:'smooth'})">open dashboard</button>
@@ -293,6 +293,7 @@ footer p { font-family: var(--ff-mono); font-size: 0.78rem; color: var(--c-text-
 <div class="line"><span class="prompt">✓</span> Telegram bot <span class="highlight">active</span></div>
 <div class="line"><span class="prompt">✓</span> Gmail OAuth <span class="highlight">configured</span></div>
 <div class="line"><span class="prompt">✓</span> Twitter/X <span class="highlight">jina reader online</span></div>
+<div class="line"><span class="prompt">✓</span> agent servers <span class="highlight">bring-your-own (opencode / claude / codex)</span></div>
 <div class="line"><span class="prompt">●</span> classifier <span class="highlight">active</span> | alerts <span class="highlight">armed</span> | chain <span class="warn">monad-testnet</span></div>
 </div>
 </div>
@@ -353,6 +354,56 @@ footer p { font-family: var(--ff-mono); font-size: 0.78rem; color: var(--c-text-
 <p>Uses Android's Notification Listener Service — capture WhatsApp, Telegram, Gmail, SMS notifications in real time. One permission grant, zero ToS risk. Foreground service keeps TTS alive with screen off. Reads alerts aloud instantly.</p>
 <button class="btn-primary" onclick="downloadApk()">download apk →</button>
 </div>
+<div class="platform-card">
+<div class="platform-icon">🖥</div>
+<div class="badge pc">VIGIL PC</div>
+<h3>Desktop agent</h3>
+<p>The Android build is live today. Vigil PC — the same loop with a desktop companion for your coding sessions — is in the works. Connect your agent server, keep the terminal, drop the tab switching.</p>
+<div class="badge pc" style="margin-top:12px;">COMING SOON</div>
+</div>
+<div class="platform-card">
+<div class="platform-icon">🚗</div>
+<div class="badge android">VIGIL CAR</div>
+<h3>Car companion</h3>
+<p>Android Auto and a hands-free voice loop for the road, built on the same permission model and the same agent servers. Working on it now; the Android app is the first step.</p>
+<div class="badge android" style="margin-top:12px;">COMING SOON</div>
+</div>
+</div>
+</div>
+</section>
+
+<section class="section" id="agents">
+<div class="container">
+<div class="section-header">
+<div class="kicker">Bring your own agents</div>
+<h2>Your agent servers, on your terms</h2>
+<p>Vigil does not host coding agents. Connect the server you already run and Vigil syncs its sessions, sends voice prompts to it, and reads the answer back — summarised, out loud.</p>
+</div>
+<div class="platform-grid">
+<div class="platform-card">
+<div class="platform-icon">⌘</div>
+<div class="badge pc">OPENCODE</div>
+<h3>opencode server</h3>
+<p>Point Vigil at <code>opencode serve</code>. Vigil lists the sessions on that server, starts new ones, posts your voice prompt, waits for the agent to finish and summarises the reply. Your keys, your machine, your models.</p>
+</div>
+<div class="platform-card">
+<div class="platform-icon">◆</div>
+<div class="badge android">ACP</div>
+<h3>Claude Code / Codex</h3>
+<p>Any server speaking the Agent Client Protocol plugs in the same way: one base URL, optional token. Vigil speaks JSON-RPC to it, keeps the session, and turns the agent's answer into two sentences you can hear while walking.</p>
+</div>
+<div class="platform-card">
+<div class="platform-icon">⇄</div>
+<div class="badge pc">OPENAI-COMPATIBLE</div>
+<h3>Any gateway</h3>
+<p>A LiteLLM router, a Claude Code router, a Codex bridge — anything that speaks <code>/chat/completions</code>. Vigil mirrors the history so a session survives between prompts, and reports the model's answer in your ear.</p>
+</div>
+</div>
+<div class="terminal-block">
+<div class="line"><span class="prompt">vigil connect</span> agent_opencode --url http://127.0.0.1:4096</div>
+<div class="line"><span class="prompt">✓</span> opencode server reachable <span class="highlight">(sessions synced)</span></div>
+<div class="line"><span class="prompt">vigil say</span> "ask claude to fix the failing test"</div>
+<div class="line"><span class="prompt">→</span> spoken summary <span class="highlight">"the fix is in, two tests still red"</span></div>
 </div>
 </div>
 </section>
@@ -814,7 +865,7 @@ footer p { font-family: var(--ff-mono); font-size: 0.78rem; color: var(--c-text-
 <a href="#">Contact</a>
 </div>
 </div>
-<div class="container"><div class="footer-bottom">© 2026 Vigil — Spark Hackathon on Monad Testnet</div></div>
+<div class="container"><div class="footer-bottom">© 2026 Vigil — attention infrastructure. Android today, PC and car in the works.</div></div>
 </footer>
 
 <script>
@@ -859,7 +910,12 @@ footer p { font-family: var(--ff-mono); font-size: 0.78rem; color: var(--c-text-
     showWizard('whatsapp', 'whatsapp cloud api', whatsappStep0());
   };
   window.downloadApk = function() {
-    alert('Android app: Flutter build in progress.\n\nOnce built, APK will be available for sideload.\nFor now, use the browser dashboard to test.');
+    var link = document.createElement('a');
+    link.href = 'downloads/vigil-android-arm64.apk';
+    link.download = 'vigil-android-arm64.apk';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
   };
 
   // ── Auth ──

@@ -32,3 +32,9 @@ class TelegramDispatcher:
         async with httpx.AsyncClient() as client:
             resp = await client.post(self._api_url, json=payload)
         return resp.status_code == 200 and resp.json().get("ok") is True
+
+    async def send_text(self, text: str) -> bool:
+        payload = {"chat_id": self._chat_id, "text": text}
+        async with httpx.AsyncClient() as client:
+            resp = await client.post(self._api_url, json=payload)
+        return resp.status_code == 200 and resp.json().get("ok") is True

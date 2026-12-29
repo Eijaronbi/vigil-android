@@ -1,3 +1,4 @@
+import logging
 from collections.abc import Generator
 
 from sqlalchemy import create_engine, text
@@ -87,44 +88,52 @@ def _migrate_schema() -> None:
             )
         ]
 
+        add_column = (
+            "ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {ddl}"
+            if IS_POSTGRES
+            else "ALTER TABLE {table} ADD COLUMN {ddl}"
+        )
+
         if "password_hash" not in columns:
-            db.execute(text(f"ALTER TABLE {users_table} ADD COLUMN IF NOT EXISTS password_hash VARCHAR(255)"))
+            db.execute(text(add_column.format(table=users_table, ddl="password_hash VARCHAR(255)")))
         if "google_id" not in columns:
-            db.execute(text(f"ALTER TABLE {users_table} ADD COLUMN IF NOT EXISTS google_id VARCHAR(255)"))
+            db.execute(text(add_column.format(table=users_table, ddl="google_id VARCHAR(255)")))
         if "github_id" not in columns:
-            db.execute(text(f"ALTER TABLE {users_table} ADD COLUMN IF NOT EXISTS github_id VARCHAR(255)"))
+            db.execute(text(add_column.format(table=users_table, ddl="github_id VARCHAR(255)")))
+        if "clerk_user_id" not in columns:
+            db.execute(text(add_column.format(table=users_table, ddl="clerk_user_id VARCHAR(255)")))
         if "avatar_url" not in columns:
-            db.execute(text(f"ALTER TABLE {users_table} ADD COLUMN IF NOT EXISTS avatar_url VARCHAR(1024)"))
+            db.execute(text(add_column.format(table=users_table, ddl="avatar_url VARCHAR(1024)")))
         if "telegram_bot_token" not in columns:
-            db.execute(text(f"ALTER TABLE {users_table} ADD COLUMN IF NOT EXISTS telegram_bot_token VARCHAR(255)"))
+            db.execute(text(add_column.format(table=users_table, ddl="telegram_bot_token VARCHAR(255)")))
         if "telegram_chat_id" not in columns:
-            db.execute(text(f"ALTER TABLE {users_table} ADD COLUMN IF NOT EXISTS telegram_chat_id VARCHAR(255)"))
+            db.execute(text(add_column.format(table=users_table, ddl="telegram_chat_id VARCHAR(255)")))
         if "whatsapp_access_token" not in columns:
-            db.execute(text(f"ALTER TABLE {users_table} ADD COLUMN IF NOT EXISTS whatsapp_access_token VARCHAR(512)"))
+            db.execute(text(add_column.format(table=users_table, ddl="whatsapp_access_token VARCHAR(512)")))
         if "whatsapp_phone_number_id" not in columns:
-            db.execute(text(f"ALTER TABLE {users_table} ADD COLUMN IF NOT EXISTS whatsapp_phone_number_id VARCHAR(255)"))
+            db.execute(text(add_column.format(table=users_table, ddl="whatsapp_phone_number_id VARCHAR(255)")))
         if "whatsapp_verify_token" not in columns:
-            db.execute(text(f"ALTER TABLE {users_table} ADD COLUMN IF NOT EXISTS whatsapp_verify_token VARCHAR(255)"))
+            db.execute(text(add_column.format(table=users_table, ddl="whatsapp_verify_token VARCHAR(255)")))
         if "whatsapp_app_secret" not in columns:
-            db.execute(text(f"ALTER TABLE {users_table} ADD COLUMN IF NOT EXISTS whatsapp_app_secret VARCHAR(512)"))
+            db.execute(text(add_column.format(table=users_table, ddl="whatsapp_app_secret VARCHAR(512)")))
         if "gmail_access_token" not in columns:
-            db.execute(text(f"ALTER TABLE {users_table} ADD COLUMN IF NOT EXISTS gmail_access_token VARCHAR(2048)"))
+            db.execute(text(add_column.format(table=users_table, ddl="gmail_access_token VARCHAR(2048)")))
         if "gmail_refresh_token" not in columns:
-            db.execute(text(f"ALTER TABLE {users_table} ADD COLUMN IF NOT EXISTS gmail_refresh_token VARCHAR(512)"))
+            db.execute(text(add_column.format(table=users_table, ddl="gmail_refresh_token VARCHAR(512)")))
         if "gmail_token_expiry" not in columns:
-            db.execute(text(f"ALTER TABLE {users_table} ADD COLUMN IF NOT EXISTS gmail_token_expiry DATETIME"))
+            db.execute(text(add_column.format(table=users_table, ddl="gmail_token_expiry DATETIME")))
         if "gmail_user_email" not in columns:
-            db.execute(text(f"ALTER TABLE {users_table} ADD COLUMN IF NOT EXISTS gmail_user_email VARCHAR(255)"))
+            db.execute(text(add_column.format(table=users_table, ddl="gmail_user_email VARCHAR(255)")))
         if "gmail_oauth_client_id" not in columns:
-            db.execute(text(f"ALTER TABLE {users_table} ADD COLUMN IF NOT EXISTS gmail_oauth_client_id VARCHAR(512)"))
+            db.execute(text(add_column.format(table=users_table, ddl="gmail_oauth_client_id VARCHAR(512)")))
         if "gmail_oauth_client_secret" not in columns:
-            db.execute(text(f"ALTER TABLE {users_table} ADD COLUMN IF NOT EXISTS gmail_oauth_client_secret VARCHAR(512)"))
+            db.execute(text(add_column.format(table=users_table, ddl="gmail_oauth_client_secret VARCHAR(512)")))
         if "wallet_address" not in columns:
-            db.execute(text(f"ALTER TABLE {users_table} ADD COLUMN IF NOT EXISTS wallet_address VARCHAR(255)"))
+            db.execute(text(add_column.format(table=users_table, ddl="wallet_address VARCHAR(255)")))
         if "auth_method" not in columns:
-            db.execute(text(f"ALTER TABLE {users_table} ADD COLUMN IF NOT EXISTS auth_method VARCHAR(20) NOT NULL DEFAULT 'password'"))
+            db.execute(text(add_column.format(table=users_table, ddl="auth_method VARCHAR(20) NOT NULL DEFAULT 'password'")))
         if "email_verified" not in columns:
-            db.execute(text(f"ALTER TABLE {users_table} ADD COLUMN IF NOT EXISTS email_verified BOOLEAN NOT NULL DEFAULT 0"))
+            db.execute(text(add_column.format(table=users_table, ddl="email_verified BOOLEAN NOT NULL DEFAULT 0")))
 
         if "email" in columns:
             db.execute(text(f"CREATE INDEX IF NOT EXISTS ix_users_email ON {users_table}(email)"))
@@ -132,6 +141,8 @@ def _migrate_schema() -> None:
             db.execute(text(f"CREATE INDEX IF NOT EXISTS ix_users_google_id ON {users_table}(google_id)"))
         if "github_id" in columns:
             db.execute(text(f"CREATE INDEX IF NOT EXISTS ix_users_github_id ON {users_table}(github_id)"))
+        if "clerk_user_id" in columns:
+            db.execute(text(f"CREATE INDEX IF NOT EXISTS ix_users_clerk_user_id ON {users_table}(clerk_user_id)"))
         if "wallet_address" in columns:
             db.execute(text(f"CREATE INDEX IF NOT EXISTS ix_users_wallet_address ON {users_table}(wallet_address)"))
 
@@ -148,5 +159,6 @@ def _migrate_schema() -> None:
         db.commit()
     except Exception:
         db.rollback()
+        logging.getLogger("vigil.database").exception("schema migration failed")
     finally:
         db.close()

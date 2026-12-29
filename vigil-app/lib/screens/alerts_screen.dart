@@ -253,12 +253,15 @@ class _AlertsScreenState extends State<AlertsScreen> {
                         ),
                       ),
                       const SizedBox(height: 5),
-                      Row(children: [
-                        _chip(a.kind == 'public' ? 'public page' : 'watch',
-                            AppTheme.accent),
-                        const SizedBox(width: 6),
-                        _chip(a.alertType, AppTheme.amber),
-                      ]),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        children: [
+                          _chip(a.kind == 'public' ? 'public page' : 'watch',
+                              AppTheme.accent),
+                          _chip(a.alertType, AppTheme.amber),
+                        ],
+                      ),
                       const SizedBox(height: 5),
                       Text(
                         '${a.title} · repeat ${a.repeatMinutes} min',

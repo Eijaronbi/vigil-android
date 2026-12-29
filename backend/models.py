@@ -17,6 +17,7 @@ class User(Base):
     password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
     google_id: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
     github_id: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
+    clerk_user_id: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
     wallet_address: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
     auth_method: Mapped[str] = mapped_column(String(20), default="password", nullable=False)
     email_verified: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)

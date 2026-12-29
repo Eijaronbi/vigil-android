@@ -8,14 +8,24 @@ import 'package:vigil_app/services/voice_service.dart';
 /// tested without speech_to_text or a device.
 class _FakeRecognizer implements VoiceRecognizer {
   final _transcripts = StreamController<String>.broadcast(sync: true);
+  final _statuses = StreamController<bool>.broadcast(sync: true);
   @override
   bool listening = false;
   int initializeCalls = 0;
   int startCalls = 0;
   int stopCalls = 0;
+  bool autoRestart = false;
 
   @override
   Stream<String> get transcripts => _transcripts.stream;
+
+  @override
+  Stream<bool> get status => _statuses.stream;
+
+  @override
+  Future<void> setAutoRestart(bool enabled) async {
+    autoRestart = enabled;
+  }
 
   @override
   Future<bool> initialize() async {

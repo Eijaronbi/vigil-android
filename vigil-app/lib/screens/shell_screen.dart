@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import '../state/app_state.dart';
 import '../state/settings_store.dart';
 import '../theme/app_theme.dart';
+import 'admin_screen.dart';
 import 'alerts_screen.dart';
 import 'connectors_screen.dart';
 import 'dashboard_screen.dart';
-import 'login_screen.dart';
 import 'messages_screen.dart';
+import 'music_screen.dart';
+import 'notifications_screen.dart';
 import 'permission_onboarding_screen.dart';
 import 'settings_screen.dart';
 import 'voice_screen.dart';
@@ -15,6 +17,7 @@ class ShellScreen extends StatefulWidget {
   const ShellScreen({super.key, required this.state, this.store});
   final AppState state;
   final SettingsStore? store;
+
   @override
   State<ShellScreen> createState() => _ShellScreenState();
 }
@@ -22,40 +25,101 @@ class ShellScreen extends StatefulWidget {
 class _ShellScreenState extends State<ShellScreen> {
   bool _loggedIn = false;
   bool _permissionsDone = false;
+  bool _booting = true;
+  String? _freeError;
   int _index = 0;
 
   static const _labels = [
-    'Dashboard',
-    'Connectors',
+    'Home',
+    'Links',
     'Alerts',
-    'Messages',
+    'Inbox',
+    'Music',
+    'Chat',
     'Voice',
     'Settings',
+  ];
+
+  static const _icons = [
+    Icons.dashboard_outlined,
+    Icons.link,
+    Icons.notifications_active_outlined,
+    Icons.mark_email_unread_outlined,
+    Icons.music_note_outlined,
+    Icons.chat_bubble_outline,
+    Icons.mic_none,
+    Icons.settings_outlined,
   ];
 
   late final List<Widget> _screens = [
     DashboardScreen(state: widget.state),
     ConnectorsScreen(state: widget.state),
     AlertsScreen(state: widget.state),
+    NotificationsScreen(state: widget.state),
+    MusicScreen(state: widget.state),
     MessagesScreen(state: widget.state),
     VoiceScreen(state: widget.state),
-    SettingsScreen(state: widget.state, store: widget.store),
+    SettingsScreen(
+      state: widget.state,
+      store: widget.store,
+      onOperatorSpace: () => _promptAdminPassword(context, _askAdminPassword),
+    ),
   ];
 
-  static const bool _devLoginEnabled = bool.fromEnvironment('VIGIL_DEV_LOGIN');
+  @override
+  void initState() {
+    super.initState();
+    _startFree();
+  }
 
-  Future<void> _devLogin(String email, String password) async {
-    await widget.state.login(email, password);
-    if (mounted) setState(() => _loggedIn = true);
+  /// Free access is the default: no account and no external sign-in. The
+  /// backend answers with a token for the local operator account.
+  Future<void> _startFree() async {
+    if (mounted) {
+      setState(() {
+        _booting = true;
+        _freeError = null;
+      });
+    }
+    try {
+      await widget.state.loginFree();
+      if (!mounted) return;
+      setState(() {
+        _loggedIn = true;
+        _booting = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _booting = false;
+        _freeError = e.toString();
+      });
+    }
+  }
+
+  /// The operator space opens with the admin password.
+  Future<void> _askAdminPassword(String password) async {
+    await widget.state.loginAdmin(password);
+    if (!mounted) return;
+    setState(() {
+      _loggedIn = true;
+    });
+    _openAdmin();
+  }
+
+  void _openAdmin() {
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => AdminScreen(state: widget.state),
+    ));
   }
 
   @override
   Widget build(BuildContext context) {
     if (!_loggedIn) {
-      return LoginScreen(
-        onEnter: () => setState(() => _loggedIn = true),
-        onEmailPassword:
-            _devLoginEnabled ? (email, password) => _devLogin(email, password) : null,
+      return _FreeGate(
+        booting: _booting,
+        error: _freeError,
+        onStart: _startFree,
       );
     }
     if (!_permissionsDone) {
@@ -66,26 +130,161 @@ class _ShellScreenState extends State<ShellScreen> {
       backgroundColor: AppTheme.bg,
       body: Column(
         children: [
-          _TopNav(
-            index: _index,
-            labels: _labels,
-            onSelect: (i) => setState(() => _index = i),
+          SafeArea(
+            bottom: false,
+            child: _BrandBar(
+              offline: widget.state.offlineMode,
+              identity: widget.state.identityLabel,
+            ),
           ),
           Expanded(child: IndexedStack(index: _index, children: _screens)),
+          _BottomNav(
+            index: _index,
+            labels: _labels,
+            icons: _icons,
+            onSelect: (i) => setState(() => _index = i),
+          ),
         ],
       ),
     );
   }
 }
 
-/// Terminal-style top nav matching the reference HTML: `> VIGIL` logo, six
-/// bracketed links, and the operator badge on the right (hidden on narrow).
-class _TopNav extends StatelessWidget {
-  const _TopNav(
-      {required this.index, required this.labels, required this.onSelect});
-  final int index;
-  final List<String> labels;
-  final ValueChanged<int> onSelect;
+/// The free access gate: Vigil opens without an account. A sign-in is only
+/// offered when someone asks for it.
+class _FreeGate extends StatelessWidget {
+  const _FreeGate({
+    required this.booting,
+    required this.error,
+    required this.onStart,
+  });
+
+  final bool booting;
+  final String? error;
+  final Future<void> Function() onStart;
+
+  @override
+  Widget build(BuildContext context) {
+    final mono = TextStyle(
+      color: AppTheme.dim,
+      fontFamily: AppTheme.mono,
+      fontSize: 12,
+    );
+    return Scaffold(
+      backgroundColor: AppTheme.bg,
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(28),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                'VIGIL',
+                style: TextStyle(
+                  color: AppTheme.accent,
+                  fontFamily: AppTheme.mono,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 3,
+                  fontSize: 22,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text('FREE ACCESS', style: mono.copyWith(color: AppTheme.accent)),
+              const SizedBox(height: 14),
+              Text(
+                'No account needed. Vigil runs on this device and asks nothing '
+                'of any sign-in service.',
+                textAlign: TextAlign.center,
+                style: mono,
+              ),
+              const SizedBox(height: 26),
+              SizedBox(
+                width: 220,
+                child: FilledButton(
+                  key: const Key('free-start'),
+                  onPressed: booting ? null : () => onStart(),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppTheme.accent,
+                    foregroundColor: AppTheme.bg,
+                  ),
+                  child: Text(booting ? '[ starting ]' : '[ start free ]'),
+                ),
+              ),
+              if (error != null) ...[
+                const SizedBox(height: 16),
+                Text(
+                  error!,
+                  key: const Key('free-error'),
+                  textAlign: TextAlign.center,
+                  style: mono.copyWith(color: AppTheme.red),
+                ),
+              ],
+              const SizedBox(height: 22),
+              Text(
+                'Vigil is free and needs no account. The operator space is in '
+                'the settings.',
+                textAlign: TextAlign.center,
+                style: mono.copyWith(color: AppTheme.dim, fontSize: 11),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Asks for the admin password and hands it to the operator space.
+Future<void> _promptAdminPassword(
+    BuildContext context, Future<void> Function(String password) onAdmin) async {
+  final controller = TextEditingController();
+  final password = await showDialog<String>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      backgroundColor: AppTheme.surface,
+      title: Text('operator space',
+          style: TextStyle(
+              fontFamily: AppTheme.mono, color: AppTheme.accent, fontSize: 16)),
+      content: TextField(
+        key: const Key('admin-password'),
+        controller: controller,
+        obscureText: true,
+        style: TextStyle(fontFamily: AppTheme.mono, color: AppTheme.text),
+        decoration: const InputDecoration(labelText: 'password'),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(),
+          child: const Text('cancel'),
+        ),
+        FilledButton(
+          key: const Key('admin-submit'),
+          onPressed: () =>
+              Navigator.of(dialogContext).pop(controller.text.trim()),
+          child: const Text('open'),
+        ),
+      ],
+    ),
+  );
+  controller.dispose();
+  if (password == null || password.isEmpty) return;
+  try {
+    await onAdmin(password);
+  } catch (e) {
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(e.toString(),
+          style: TextStyle(fontFamily: AppTheme.mono)),
+    ));
+  }
+}
+
+/// Slim terminal bar: the product mark and the operator badge.
+class _BrandBar extends StatelessWidget {
+  const _BrandBar({this.offline = false, this.identity = 'operator'});
+
+  final bool offline;
+  final String identity;
 
   static final TextStyle _bracketStyle = TextStyle(
       color: AppTheme.dim, fontFamily: AppTheme.mono, fontSize: 10);
@@ -93,81 +292,132 @@ class _TopNav extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 52,
+      height: 34,
       padding: const EdgeInsets.symmetric(horizontal: 14),
       decoration: const BoxDecoration(
         color: AppTheme.bg,
         border: Border(bottom: BorderSide(color: AppTheme.border)),
       ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final showUser = constraints.maxWidth >= 900;
-          return Row(
-            children: [
-              Text('> ', style: _bracketStyle),
-              Text('VIGIL',
-                  style: TextStyle(
-                      color: AppTheme.accent,
-                      fontFamily: AppTheme.mono,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 1.2)),
-              const SizedBox(width: 18),
-              Expanded(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      for (var i = 0; i < labels.length; i++) ...[
-                        if (i > 0) const SizedBox(width: 2),
-                        _NavLink(
-                          label: labels[i],
-                          active: i == index,
-                          onTap: () => onSelect(i),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
+      child: Row(
+        children: [
+          Text('> ', style: _bracketStyle),
+          Text('VIGIL',
+              style: TextStyle(
+                  color: AppTheme.accent,
+                  fontFamily: AppTheme.mono,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 1.2,
+                  fontSize: 13)),
+          if (offline) ...[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+              decoration: BoxDecoration(
+                border: Border.all(color: AppTheme.amber),
+                borderRadius: BorderRadius.circular(3),
               ),
-              if (showUser) ...[
-                const SizedBox(width: 12),
-                const _NavUser(),
-              ],
-            ],
-          );
-        },
+              child: Text('OFFLINE',
+                  style: TextStyle(
+                      color: AppTheme.amber,
+                      fontFamily: AppTheme.mono,
+                      fontSize: 9,
+                      letterSpacing: 1)),
+            ),
+            const SizedBox(width: 10),
+          ],
+          const Spacer(),
+          Flexible(child: _NavUser(identity: identity)),
+        ],
       ),
     );
   }
 }
 
-class _NavLink extends StatelessWidget {
-  const _NavLink(
-      {required this.label, required this.active, required this.onTap});
+/// Bottom navigation: six equal columns, icon plus short bold label, one row.
+class _BottomNav extends StatelessWidget {
+  const _BottomNav(
+      {required this.index,
+      required this.labels,
+      required this.icons,
+      required this.onSelect});
+  final int index;
+  final List<String> labels;
+  final List<IconData> icons;
+  final ValueChanged<int> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final compact = labels.length > 6;
+    return Container(
+      decoration: const BoxDecoration(
+        color: AppTheme.surface,
+        border: Border(top: BorderSide(color: AppTheme.border)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: SizedBox(
+          height: compact ? 60 : 58,
+          child: Row(
+            children: [
+              for (var i = 0; i < labels.length; i++)
+                Expanded(
+                  child: _NavItem(
+                    icon: icons[i],
+                    label: labels[i],
+                    active: i == index,
+                    compact: compact,
+                    onTap: () => onSelect(i),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _NavItem extends StatelessWidget {
+  const _NavItem(
+      {required this.icon,
+      required this.label,
+      required this.active,
+      this.compact = false,
+      required this.onTap});
+  final IconData icon;
   final String label;
   final bool active;
+  final bool compact;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final color = active ? AppTheme.accent : AppTheme.dim;
     return InkWell(
       onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
+      child: Container(
+        color: active ? AppTheme.accentDim : Colors.transparent,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Text('[ ', style: _TopNav._bracketStyle),
-            Text(label,
-                style: TextStyle(
-                    color: active ? AppTheme.accent : AppTheme.dim,
+            Icon(icon, size: compact ? 17 : 19, color: color),
+            SizedBox(height: compact ? 2 : 3),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 2),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  style: TextStyle(
+                    color: color,
                     fontFamily: AppTheme.mono,
-                    fontSize: 10,
+                    fontSize: compact ? 8.5 : 10,
                     fontWeight: FontWeight.bold,
-                    letterSpacing: 1.2)),
-            Text(' ]', style: _TopNav._bracketStyle),
+                    letterSpacing: compact ? 0.1 : 0.4,
+                  ),
+                ),
+              ),
+            ),
           ],
         ),
       ),
@@ -176,7 +426,9 @@ class _NavLink extends StatelessWidget {
 }
 
 class _NavUser extends StatelessWidget {
-  const _NavUser();
+  const _NavUser({required this.identity});
+
+  final String identity;
 
   @override
   Widget build(BuildContext context) {
@@ -187,15 +439,18 @@ class _NavUser extends StatelessWidget {
         children: [
           TextSpan(text: 'user: ', style: style),
           TextSpan(
-            text: 'operator@vigil',
+            text: identity,
             style: TextStyle(
-                color: AppTheme.accent,
-                fontFamily: AppTheme.mono,
-                fontSize: 11),
+              color: AppTheme.accent,
+              fontFamily: AppTheme.mono,
+              fontSize: 11,
+            ),
           ),
           TextSpan(text: ' · \$', style: style),
         ],
       ),
+      overflow: TextOverflow.ellipsis,
+      maxLines: 1,
     );
   }
 }

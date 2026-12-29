@@ -1,0 +1,2818 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="Vigil is the hands-free attention layer: it watches your channels, decides what matters, and speaks it to you — on Android today, with PC and car (Android Auto) on the way. Speak to your phone without touching it.">
+<meta property="og:title" content="Vigil — Never miss what matters">
+<meta property="og:description" content="Hands-free voice for everything that matters. Watches WhatsApp, Telegram, Gmail, X and more, then tells you out loud and lets you reply without touching the screen.">
+<meta property="og:type" content="website">
+<title>Vigil — Never miss what matters</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230A0A0A'/%3E%3Cpath d='M8 9h4l4 10 4-10h4l-6 14h-4z' fill='%2300FF41'/%3E%3C/svg%3E">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.5/ethers.umd.min.js"></script>
+<!-- Google Identity Services is loaded on demand (see loadGoogleIdentityServices):
+     loading it unconditionally logs "Missing required parameter: client_id"
+     whenever no Google OAuth client is configured, e.g. on the demo machine. -->
+<style>
+:root {
+  --c-bg: #0A0A0A;
+  --c-surface: #111111;
+  --c-surface-2: #1A1A1A;
+  --c-text: #E0E0E0;
+  --c-text-secondary: #707070;
+  --c-accent: #00FF41;
+  --c-accent-dim: rgba(0,255,65,0.15);
+  --c-amber: #FFB000;
+  --c-red: #FF4444;
+  --c-error: #FF4444;
+  --c-border: #222222;
+  --ff-mono: 'IBM Plex Mono', monospace;
+  --ff-sans: 'IBM Plex Sans', sans-serif;
+}
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { font-family: var(--ff-sans); background: var(--c-bg); color: var(--c-text); line-height: 1.6; }
+.container { max-width: 1100px; margin: 0 auto; padding: 0 24px; }
+a { text-decoration: none; color: inherit; }
+body::after { content: ''; position: fixed; top: 0; left: 0; right: 0; bottom: 0; pointer-events: none; background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,255,65,0.015) 2px, rgba(0,255,65,0.015) 4px); z-index: 9999; }
+
+nav { position: fixed; top: 0; left: 0; right: 0; z-index: 100; border-bottom: 1px solid var(--c-border); background: var(--c-bg); }
+nav .container { display: flex; align-items: center; justify-content: space-between; height: 56px; }
+.logo { font-family: var(--ff-mono); font-weight: 600; font-size: 1rem; color: var(--c-accent); letter-spacing: 0.05em; }
+.logo::before { content: '> '; color: var(--c-text-secondary); }
+.nav-links { display: flex; gap: 24px; font-family: var(--ff-mono); font-size: 0.75rem; color: var(--c-text-secondary); text-transform: uppercase; letter-spacing: 0.1em; }
+.nav-links a { position: relative; transition: color 0.15s; }
+.nav-links a:hover { color: var(--c-accent); }
+.nav-links a::before { content: '[ '; color: var(--c-text-secondary); }
+.nav-links a::after { content: ' ]'; color: var(--c-text-secondary); }
+.nav-cta { background: transparent; color: var(--c-accent); border: 1px solid var(--c-accent); padding: 8px 20px; font-family: var(--ff-mono); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.1em; cursor: pointer; transition: all 0.15s; }
+.nav-cta:hover { background: var(--c-accent); color: var(--c-bg); }
+
+.hero { padding: 150px 0 80px; }
+.hero-content { max-width: 800px; }
+.hero .cursor-line { font-family: var(--ff-mono); font-size: 0.8rem; color: var(--c-text-secondary); margin-bottom: 20px; }
+.hero .cursor-line span { color: var(--c-accent); }
+.hero h1 { font-family: var(--ff-mono); font-weight: 500; font-size: 2.8rem; line-height: 1.2; letter-spacing: -0.02em; color: var(--c-text); }
+.hero h1 span { color: var(--c-accent); }
+.hero p { font-family: var(--ff-mono); font-size: 0.9rem; color: var(--c-text-secondary); margin: 20px 0 32px; max-width: 560px; line-height: 1.7; }
+.hero-actions { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+.btn-primary { display: inline-flex; align-items: center; gap: 8px; background: var(--c-accent); color: var(--c-bg); padding: 12px 28px; font-family: var(--ff-mono); font-weight: 600; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.08em; border: none; cursor: pointer; transition: opacity 0.15s; }
+.btn-primary:hover { opacity: 0.85; }
+.btn-secondary { display: inline-flex; align-items: center; gap: 8px; background: transparent; color: var(--c-text); padding: 12px 28px; font-family: var(--ff-mono); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.08em; border: 1px solid var(--c-border); cursor: pointer; transition: border-color 0.15s; }
+.btn-secondary:hover { border-color: var(--c-accent); color: var(--c-accent); }
+.btn-download { display: inline-flex; align-items: center; gap: 8px; background: var(--c-surface-2); color: var(--c-text); padding: 12px 28px; font-family: var(--ff-mono); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.08em; border: 1px solid var(--c-amber); cursor: pointer; transition: all 0.15s; }
+.btn-download:hover { background: var(--c-amber); color: var(--c-bg); }
+.terminal-block { margin-top: 48px; background: var(--c-surface); border: 1px solid var(--c-border); padding: 20px 24px; font-family: var(--ff-mono); font-size: 0.8rem; }
+.terminal-block .line { margin-bottom: 6px; }
+.terminal-block .line:last-child { margin-bottom: 0; }
+.terminal-block .prompt { color: var(--c-text-secondary); }
+.terminal-block .prompt::before { content: '$ '; color: var(--c-accent); }
+.terminal-block .highlight { color: var(--c-accent); }
+.terminal-block .warn { color: var(--c-amber); }
+.terminal-block .error { color: var(--c-red); }
+
+.section { padding: 80px 0; border-top: 1px solid var(--c-border); }
+.section-header { margin-bottom: 48px; }
+.section-header .kicker { font-family: var(--ff-mono); font-size: 0.7rem; color: var(--c-text-secondary); text-transform: uppercase; letter-spacing: 0.15em; margin-bottom: 8px; }
+.section-header .kicker::before { content: '# '; color: var(--c-accent); }
+.section-header h2 { font-family: var(--ff-sans); font-weight: 600; font-size: 2.2rem; letter-spacing: -0.02em; color: var(--c-text); }
+.section-header p { font-family: var(--ff-mono); font-size: 0.85rem; color: var(--c-text-secondary); margin-top: 8px; }
+
+.steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--c-border); }
+.step { background: var(--c-surface-2); padding: 28px 24px; }
+.step .num { font-family: var(--ff-mono); font-size: 0.75rem; color: var(--c-accent); margin-bottom: 8px; }
+.step h3 { font-family: var(--ff-sans); font-weight: 600; font-size: 1rem; margin-bottom: 8px; }
+.step p { font-family: var(--ff-mono); font-size: 0.78rem; color: var(--c-text-secondary); line-height: 1.6; }
+
+.sources-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--c-border); }
+.source-card { background: var(--c-surface-2); padding: 28px 24px; }
+.source-card h3 { font-family: var(--ff-sans); font-weight: 600; font-size: 1rem; margin-bottom: 6px; }
+.source-card p { font-family: var(--ff-mono); font-size: 0.78rem; color: var(--c-text-secondary); }
+.source-protocol { font-family: var(--ff-mono); font-size: 0.7rem; color: var(--c-accent); margin-bottom: 10px; }
+
+.platform-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+.platform-card { background: var(--c-surface-2); border: 1px solid var(--c-border); padding: 32px; }
+.platform-card .platform-icon { font-size: 1.5rem; margin-bottom: 12px; }
+.platform-card h3 { font-family: var(--ff-sans); font-weight: 600; font-size: 1.1rem; margin-bottom: 8px; }
+.platform-card p { font-family: var(--ff-mono); font-size: 0.78rem; color: var(--c-text-secondary); margin-bottom: 20px; line-height: 1.6; }
+.platform-card .badge { display: inline-block; padding: 3px 10px; font-family: var(--ff-mono); font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.1em; border: 1px solid var(--c-border); margin-bottom: 12px; }
+.platform-card .badge.pc { color: var(--c-accent); border-color: var(--c-accent); }
+.platform-card .badge.android { color: var(--c-amber); border-color: var(--c-amber); }
+
+.voice-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; align-items: start; }
+.voice-list { list-style: none; }
+.voice-list li { padding: 14px 0; border-bottom: 1px solid var(--c-border); font-family: var(--ff-mono); font-size: 0.85rem; display: flex; align-items: center; gap: 10px; }
+.voice-list li:last-child { border-bottom: none; }
+.voice-list li::before { content: '>'; color: var(--c-accent); font-family: var(--ff-mono); }
+.demo-input-group { display: flex; gap: 8px; margin-bottom: 16px; }
+.demo-input-group input { flex: 1; padding: 12px 16px; background: var(--c-surface); border: 1px solid var(--c-border); color: var(--c-text); font-family: var(--ff-mono); font-size: 0.8rem; border-radius: 0; }
+.demo-input-group input:focus { outline: none; border-color: var(--c-accent); }
+.demo-log { background: var(--c-surface); border: 1px solid var(--c-border); padding: 16px; max-height: 200px; overflow-y: auto; font-family: var(--ff-mono); font-size: 0.75rem; }
+.demo-log .entry { padding: 6px 0; border-bottom: 1px solid var(--c-border); }
+.demo-log .entry:last-child { border-bottom: none; }
+.demo-log .time { color: var(--c-text-secondary); }
+.demo-log .text { color: var(--c-accent); }
+
+.dashboard-preview { background: var(--c-surface); border: 1px solid var(--c-border); padding: 24px; font-family: var(--ff-mono); }
+.msg-row { display: grid; grid-template-columns: 80px 100px 1fr 60px; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--c-border); font-size: 0.75rem; }
+.msg-row.header { color: var(--c-text-secondary); text-transform: uppercase; letter-spacing: 0.08em; font-size: 0.65rem; }
+.msg-row:last-child { border-bottom: none; }
+.msg-row .source { color: var(--c-accent); }
+.msg-row .sender { color: var(--c-text); }
+.msg-row .text { color: var(--c-text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.msg-row .score { text-align: right; }
+.msg-row .score.high { color: var(--c-red); }
+.msg-row .score.medium { color: var(--c-amber); }
+.msg-row .score.low { color: var(--c-text-secondary); }
+.query-bar { display: flex; gap: 8px; margin-bottom: 16px; }
+.query-bar input { flex: 1; padding: 10px 16px; background: var(--c-surface-2); border: 1px solid var(--c-border); color: var(--c-text); font-family: var(--ff-mono); font-size: 0.8rem; }
+.query-bar input:focus { outline: none; border-color: var(--c-accent); }
+
+/* Monitoring targets */
+.target-input-group { display:flex; gap:8px; margin-top:12px; flex-wrap:wrap; }
+.target-input-group select { padding:8px 12px; background:var(--c-surface-2); border:1px solid var(--c-border); color:var(--c-text); font-family:var(--ff-mono); font-size:0.75rem; min-width:110px; }
+.target-input-group input { flex:1; min-width:140px; padding:8px 12px; background:var(--c-surface-2); border:1px solid var(--c-border); color:var(--c-text); font-family:var(--ff-mono); font-size:0.75rem; }
+.target-input-group input:focus { outline:none; border-color:var(--c-accent); }
+.target-input-group button { padding:8px 16px; background:var(--c-accent); color:var(--c-bg); border:none; font-family:var(--ff-mono); font-size:0.7rem; text-transform:uppercase; letter-spacing:0.08em; cursor:pointer; white-space:nowrap; }
+.target-input-group button:hover { opacity:0.85; }
+.target-row { display:flex; align-items:center; gap:8px; padding:8px 0; border-bottom:1px solid var(--c-border); font-size:0.75rem; }
+.target-row:last-child { border-bottom:none; }
+.target-row .src-badge { font-size:0.6rem; padding:2px 6px; border:1px solid var(--c-border); color:var(--c-text-secondary); min-width:60px; text-align:center; text-transform:uppercase; letter-spacing:0.05em; }
+.target-row .t-label { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--c-text); }
+.target-row .t-status { font-size:0.65rem; color:var(--c-text-secondary); white-space:nowrap; }
+.target-row .t-actions { display:flex; gap:4px; flex-shrink:0; }
+.target-row .t-actions button { padding:3px 8px; font-size:0.6rem; background:transparent; border:1px solid var(--c-border); color:var(--c-text-secondary); cursor:pointer; font-family:var(--ff-mono); }
+.target-row .t-actions button:hover { border-color:var(--c-accent); color:var(--c-accent); }
+.target-row .t-actions .btn-danger:hover { border-color:var(--c-red); color:var(--c-red); }
+.target-alert { background:var(--c-surface); border:1px solid var(--c-accent-dim); padding:8px 12px; margin:4px 0; font-size:0.7rem; display:flex; align-items:center; gap:8px; animation:fadeIn 0.3s; }
+.target-alert .a-src { color:var(--c-accent); }
+.target-alert .a-text { flex:1; color:var(--c-text-secondary); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.target-alert .a-time { font-size:0.6rem; color:var(--c-text-secondary); white-space:nowrap; }
+@keyframes fadeIn { from { opacity:0; transform:translateY(-4px); } to { opacity:1; transform:translateY(0); } }
+.saved-url-row { display:flex; align-items:center; gap:8px; padding:6px 0; border-bottom:1px solid var(--c-border); font-size:0.72rem; }
+.saved-url-row:last-child { border-bottom:none; }
+.saved-url-row .su-url { flex:1; color:var(--c-accent); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.saved-url-row .su-note { color:var(--c-text-secondary); max-width:200px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.saved-url-row .su-time { font-size:0.6rem; color:var(--c-text-secondary); white-space:nowrap; }
+.saved-url-row button { padding:2px 6px; font-size:0.6rem; background:transparent; border:1px solid var(--c-border); color:var(--c-text-secondary); cursor:pointer; font-family:var(--ff-mono); }
+.saved-url-row button:hover { border-color:var(--c-red); color:var(--c-red); }
+
+
+/* Dashboard session panel */
+.session-panel { display: none; margin-top: 40px; }
+.session-panel.active { display: block; }
+.session-status { display: flex; align-items: center; gap: 12px; padding: 16px 20px; background: var(--c-surface); border: 1px solid var(--c-border); margin-bottom: 24px; font-family: var(--ff-mono); font-size: 0.8rem; }
+.session-status .dot { width: 10px; height: 10px; border-radius: 50%; }
+.session-status .dot.online { background: var(--c-accent); }
+.session-status .dot.offline { background: var(--c-text-secondary); }
+.source-status-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 24px; }
+.source-status { background: var(--c-surface-2); border: 1px solid var(--c-border); padding: 16px; text-align: center; font-family: var(--ff-mono); }
+.source-status .indicator { font-size: 1.2rem; margin-bottom: 4px; }
+.source-status .name { font-size: 0.7rem; color: var(--c-text-secondary); text-transform: uppercase; letter-spacing: 0.08em; }
+.source-status .status-text { font-size: 0.65rem; margin-top: 4px; }
+.source-status .status-text.connected { color: var(--c-accent); }
+.source-status .status-text.disconnected { color: var(--c-text-secondary); }
+
+.source-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.source-card[data-source] { background: var(--c-surface-2); border: 1px solid var(--c-border); padding: 16px; display: flex; align-items: center; gap: 12px; }
+.source-icon { font-size: 1.4rem; color: var(--c-text-secondary); flex-shrink: 0; }
+.source-info { flex: 1; min-width: 0; }
+.source-name { font-family: var(--ff-mono); font-size: 0.8rem; color: var(--c-text); }
+.source-status-text { font-size: 0.7rem; color: var(--c-text-secondary); margin-top: 2px; }
+.source-btn { padding: 6px 14px; font-size: 0.7rem; white-space: nowrap; flex-shrink: 0; }
+@media (max-width: 700px) { .source-cards { grid-template-columns: 1fr; } }
+
+.cta-section { text-align: center; border-top: 1px solid var(--c-border); }
+.cta-section h2 { font-family: var(--ff-sans); font-weight: 600; font-size: 2rem; letter-spacing: -0.02em; }
+.cta-section p { font-family: var(--ff-mono); font-size: 0.85rem; color: var(--c-text-secondary); max-width: 440px; margin: 10px auto 28px; }
+
+footer { border-top: 1px solid var(--c-border); padding: 48px 0; }
+footer .container { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 40px; }
+footer h4 { font-family: var(--ff-mono); font-size: 0.75rem; color: var(--c-accent); text-transform: uppercase; letter-spacing: 0.12em; margin-bottom: 16px; }
+footer a { display: block; font-family: var(--ff-mono); font-size: 0.78rem; color: var(--c-text-secondary); margin-bottom: 8px; transition: color 0.15s; }
+footer a:hover { color: var(--c-text); }
+footer .logo { font-size: 1rem; margin-bottom: 12px; }
+footer p { font-family: var(--ff-mono); font-size: 0.78rem; color: var(--c-text-secondary); }
+.footer-bottom { border-top: 1px solid var(--c-border); margin-top: 32px; padding-top: 20px; text-align: center; font-family: var(--ff-mono); font-size: 0.75rem; color: var(--c-text-secondary); }
+
+/* AI Chat widget */
+#chatToggle { position:fixed; bottom:24px; right:24px; z-index:9999; width:64px; height:64px; border-radius:50%; background:var(--c-accent); color:var(--c-bg); border:none; font-size:1.5rem; cursor:pointer; box-shadow:0 0 30px rgba(0,255,65,0.4); transition:all 0.2s; display:flex; align-items:center; justify-content:center; }
+#chatToggle:hover { transform:scale(1.1); box-shadow:0 0 50px rgba(0,255,65,0.6); }
+#chatToggle.listening { animation:pulse 1s infinite; background:var(--c-red); box-shadow:0 0 40px rgba(255,50,50,0.5); }
+#chatPanel { display:none; position:fixed; bottom:96px; right:24px; z-index:9998; width:380px; max-width:calc(100vw - 48px); height:540px; max-height:calc(100vh - 140px); background:var(--c-surface); border:1px solid var(--c-border); flex-direction:column; font-family:var(--ff-mono); }
+#chatHeader { display:flex; justify-content:space-between; align-items:center; padding:12px 16px; border-bottom:1px solid var(--c-border); }
+#chatHeader span { font-size:0.75rem; color:var(--c-accent); }
+#chatHeader .close { cursor:pointer; color:var(--c-text-secondary); font-size:0.8rem; }
+#voiceMain { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:20px; gap:12px; }
+#bigMicBtn { width:80px; height:80px; border-radius:50%; background:var(--c-surface-2); border:2px solid var(--c-border); color:var(--c-text); font-size:2rem; cursor:pointer; display:flex; align-items:center; justify-content:center; transition:all 0.2s; }
+#bigMicBtn:hover { border-color:var(--c-accent); color:var(--c-accent); transform:scale(1.05); }
+#bigMicBtn.listening { background:var(--c-red); border-color:var(--c-red); color:var(--c-bg); animation:pulse 1s infinite; }
+#bigMicBtn.speaking { background:var(--c-accent-dim); border-color:var(--c-accent); color:var(--c-accent); }
+#voiceStatusBig { font-size:0.75rem; color:var(--c-text-secondary); text-align:center; min-height:1.2em; }
+#waveformBig { display:flex; align-items:center; gap:3px; height:40px; }
+#waveformBig .bar { width:4px; background:var(--c-accent); border-radius:2px; height:6px; transition:height 0.15s; }
+#waveformBig.idle .bar { height:6px; opacity:0.15; }
+#waveformBig.listening .bar { animation:wave-listening 0.8s ease-in-out infinite alternate; }
+#waveformBig.speaking .bar { animation:wave-speaking 0.5s ease-in-out infinite alternate; }
+#waveformBig.processing .bar { animation:wave-processing 1.2s ease-in-out infinite; }
+#waveformBig .bar:nth-child(1) { animation-delay:0s; }
+#waveformBig .bar:nth-child(2) { animation-delay:0.08s; }
+#waveformBig .bar:nth-child(3) { animation-delay:0.16s; }
+#waveformBig .bar:nth-child(4) { animation-delay:0.24s; }
+#waveformBig .bar:nth-child(5) { animation-delay:0.32s; }
+#waveformBig .bar:nth-child(6) { animation-delay:0.4s; }
+#waveformBig .bar:nth-child(7) { animation-delay:0.48s; }
+#waveformBig .bar:nth-child(8) { animation-delay:0.56s; }
+#waveformBig .bar:nth-child(9) { animation-delay:0.64s; }
+#waveformBig .bar:nth-child(10) { animation-delay:0.72s; }
+#voiceTranscript { font-size:0.65rem; color:var(--c-accent); text-align:center; max-width:90%; min-height:1em; word-wrap:break-word; }
+#voiceLog { width:100%; max-height:100px; overflow-y:auto; font-size:0.6rem; color:var(--c-text-secondary); text-align:center; }
+#voiceAssistant { flex:0 0 auto; max-height:30%; display:none; flex-direction:column; width:100%; }
+#voiceAssistantInput { display:flex; padding:8px; gap:6px; border-top:1px solid var(--c-border); }
+#voiceAssistantInput input { flex:1; padding:8px 12px; background:var(--c-surface-2); border:1px solid var(--c-border); color:var(--c-text); font-family:var(--ff-mono); font-size:0.75rem; }
+#voiceAssistantInput input:focus { outline:none; border-color:var(--c-accent); }
+#voiceAssistantInput button { padding:8px 16px; background:var(--c-accent); color:var(--c-bg); border:none; font-family:var(--ff-mono); font-size:0.7rem; cursor:pointer; }
+#voiceAssistantLog { flex:1; overflow-y:auto; padding:8px 12px; font-size:0.7rem; display:flex; flex-direction:column; gap:6px; }
+#voiceAssistantLog .msg { max-width:90%; padding:6px 10px; border-radius:4px; line-height:1.4; }
+#voiceAssistantLog .msg.user { align-self:flex-end; background:var(--c-accent-dim); border:1px solid rgba(0,255,65,0.2); }
+#voiceAssistantLog .msg.bot { align-self:flex-start; background:var(--c-surface-2); border:1px solid var(--c-border); }
+@keyframes pulse { 0% { opacity:1; } 50% { opacity:0.5; } 100% { opacity:1; } }
+.voice-toggle { display:flex; align-items:center; gap:6px; font-size:0.65rem; color:var(--c-text-secondary); cursor:pointer; padding:4px 0; }
+.voice-toggle.active { color:var(--c-accent); }
+@keyframes wave-listening { 0% { height:6px; } 100% { height:30px; } }
+@keyframes wave-speaking { 0% { height:4px; } 50% { height:34px; } 100% { height:4px; } }
+@keyframes wave-processing { 0% { height:4px; } 25% { height:24px; } 50% { height:4px; } 75% { height:24px; } 100% { height:4px; } }
+
+
+
+
+@media (max-width: 900px) {
+  .steps, .sources-grid { grid-template-columns: 1fr 1fr; }
+  .voice-grid, .platform-grid { grid-template-columns: 1fr; }
+  .source-status-grid { grid-template-columns: 1fr 1fr; }
+  footer .container { grid-template-columns: 1fr 1fr; }
+  .nav-links { display: none; }
+  .hero h1 { font-size: 2rem; }
+  .msg-row { grid-template-columns: 60px 80px 1fr 40px; font-size: 0.65rem; }
+}
+@media (max-width: 560px) {
+  .steps, .sources-grid, .source-status-grid { grid-template-columns: 1fr; }
+  .hero h1 { font-size: 1.6rem; }
+}
+</style>
+</head>
+<body>
+
+<nav>
+<div class="container">
+<a href="#" class="logo">vigil</a>
+<div class="nav-links">
+<a href="#">home</a>
+<a href="#how">how it works</a>
+<a href="#download">download</a>
+<a href="#dashboard">dashboard</a>
+<a href="#voice">demo</a>
+</div>
+<button class="nav-cta" onclick="document.getElementById('dashboard').scrollIntoView({behavior:'smooth'})">_open session</button>
+</div>
+</nav>
+
+<section class="hero">
+<div class="container">
+<div class="hero-content">
+<div class="cursor-line"><span>●</span> vigil v2.0 — the hands-free attention layer</div>
+<h1>Speak to your phone. <span>Never touch it.</span></h1>
+<p>Vigil watches the channels you already use, decides what actually matters, and tells you out loud. Then you answer it — by voice. Read a message, send a reply, change the song, place a call, or act on your screen without unlocking your phone. Live on Android today; the same loop is coming to your PC and your car.</p>
+<div class="hero-actions">
+<button class="btn-primary" onclick="document.getElementById('download').scrollIntoView({behavior:'smooth'})">download now →</button>
+<button class="btn-secondary" onclick="document.getElementById('dashboard').scrollIntoView({behavior:'smooth'})">open dashboard</button>
+<button class="btn-download" onclick="document.getElementById('demoSection').scrollIntoView({behavior:'smooth'})">▶ live demo</button>
+</div>
+<div class="terminal-block">
+<div class="line"><span class="prompt">vigil --platform</span> detecting environment...</div>
+<div class="line"><span class="prompt">✓</span> PC <span class="highlight">chrome extension ready</span></div>
+<div class="line"><span class="prompt">✓</span> Android <span class="highlight">notification listener available</span></div>
+<div class="line"><span class="prompt">✓</span> Telegram bot <span class="highlight">active</span></div>
+<div class="line"><span class="prompt">✓</span> Gmail OAuth <span class="highlight">configured</span></div>
+<div class="line"><span class="prompt">✓</span> Twitter/X <span class="highlight">jina reader online</span></div>
+<div class="line"><span class="prompt">✓</span> agent servers <span class="highlight">bring-your-own (opencode / claude / codex)</span></div>
+<div class="line"><span class="prompt">✓</span> voice <span class="highlight">reply · music · calls · screen actions</span></div>
+<div class="line"><span class="prompt">●</span> classifier <span class="highlight">active</span> | alerts <span class="highlight">armed</span> | chain <span class="warn">monad-testnet</span></div>
+</div>
+</div>
+</div>
+</section>
+
+<section class="section" id="how">
+<div class="container">
+<div class="section-header">
+<div class="kicker">Protocol</div>
+<h2>How It Works</h2>
+<p>One system. Every channel.</p>
+</div>
+<div class="steps">
+<div class="step">
+<div class="num">01_choose</div>
+<h3>Choose Platform</h3>
+<p>Install the Chrome extension on PC or the Vigil app on Android. Or use the browser dashboard directly. One account across all devices.</p>
+</div>
+<div class="step">
+<div class="num">02_connect</div>
+<h3>Connect Sources</h3>
+<p>Link WhatsApp Web (via extension), add Telegram bot, authenticate Gmail, or set up Twitter tracking. Each source connects independently.</p>
+</div>
+<div class="step">
+<div class="num">03_listen</div>
+<h3>AI Listens</h3>
+<p>Messages, alerts and on-device notifications flow into one classifier — keyword rules, sender reputation and LLM urgency scoring. Only what matters reaches you, ranked.</p>
+</div>
+<div class="step">
+<div class="num">04_act</div>
+<h3>Voice, Hands-free</h3>
+<p>Hear it aloud with the screen off, then act by voice: "reply I'm on it", "next song", "call Priya", "open WhatsApp", or drive the screen in interactive mode — no taps.</p>
+</div>
+</div>
+</div>
+</section>
+
+<section class="section" id="download">
+<div class="container">
+<div class="section-header">
+<div class="kicker">Install</div>
+<h2>Get Vigil on Your Devices</h2>
+<p>Android is live today. PC and the car loop are next — one hands-free experience across every device you already own.</p>
+</div>
+<div class="platform-grid">
+<div class="platform-card">
+<div class="platform-icon">🖥</div>
+<div class="badge pc">PC / DESKTOP</div>
+<h3>Chrome Extension</h3>
+<p>Reads WhatsApp Web directly from the DOM — same as a human reading messages. No protocol hacking, no ban risk. Watches Telegram, Gmail and Twitter via the backend. Session stays live as long as Chrome is open with keepalive.</p>
+<button class="btn-primary" onclick="downloadExtension()">download extension →</button>
+<div class="badge pc" style="margin-top:12px;">LIVE</div>
+</div>
+<div class="platform-card">
+<div class="platform-icon">📱</div>
+<div class="badge android">ANDROID</div>
+<h3>Android App</h3>
+<p>Hands-free, out of the box. Android's Notification Listener captures WhatsApp, Telegram, Gmail and SMS in real time, then Vigil reads them aloud and lets you reply, change the song, place a call or act on the screen by voice — without unlocking the phone. One permission, no protocol hacks, no ban risk.</p>
+<button class="btn-primary" onclick="downloadApk()">download apk →</button>
+<div class="badge android" style="margin-top:12px;">LIVE</div>
+</div>
+<div class="platform-card">
+<div class="platform-icon">🖥</div>
+<div class="badge pc">VIGIL PC</div>
+<h3>Vigil for PC</h3>
+<p>The same loop on your desktop: a Chrome extension that reads WhatsApp Web from the page, plus a desktop companion for coding sessions. Speak to it while your hands stay on the keyboard. Connect your own agent server and keep the terminal — drop the tab switching.</p>
+<div class="badge pc" style="margin-top:12px;">ON THE ROADMAP</div>
+</div>
+<div class="platform-card">
+<div class="platform-icon">🚗</div>
+<div class="badge android">VIGIL CAR</div>
+<h3>Vigil for Car</h3>
+<p>Built for the road. Integrated with Android Auto and car head units, Vigil reads what matters and takes voice commands hands-free — "next song", "read that", "reply on my way", "call mum" — so you never take your hands off the wheel or your eyes off the road.</p>
+<div class="badge android" style="margin-top:12px;">ON THE ROADMAP</div>
+</div>
+</div>
+</div>
+</section>
+
+<section class="section" id="agents">
+<div class="container">
+<div class="section-header">
+<div class="kicker">Bring your own agents</div>
+<h2>Your agent servers, on your terms</h2>
+<p>Vigil does not host coding agents. Connect the server you already run and Vigil syncs its sessions, sends voice prompts to it, and reads the answer back — summarised, out loud.</p>
+</div>
+<div class="platform-grid">
+<div class="platform-card">
+<div class="platform-icon">⌘</div>
+<div class="badge pc">OPENCODE</div>
+<h3>opencode server</h3>
+<p>Point Vigil at <code>opencode serve</code>. Vigil lists the sessions on that server, starts new ones, posts your voice prompt, waits for the agent to finish and summarises the reply. Your keys, your machine, your models.</p>
+</div>
+<div class="platform-card">
+<div class="platform-icon">◆</div>
+<div class="badge android">ACP</div>
+<h3>Claude Code / Codex</h3>
+<p>Any server speaking the Agent Client Protocol plugs in the same way: one base URL, optional token. Vigil speaks JSON-RPC to it, keeps the session, and turns the agent's answer into two sentences you can hear while walking.</p>
+</div>
+<div class="platform-card">
+<div class="platform-icon">⇄</div>
+<div class="badge pc">OPENAI-COMPATIBLE</div>
+<h3>Any gateway</h3>
+<p>A LiteLLM router, a Claude Code router, a Codex bridge — anything that speaks <code>/chat/completions</code>. Vigil mirrors the history so a session survives between prompts, and reports the model's answer in your ear.</p>
+</div>
+</div>
+<div class="terminal-block">
+<div class="line"><span class="prompt">vigil connect</span> agent_opencode --url http://127.0.0.1:4096</div>
+<div class="line"><span class="prompt">✓</span> opencode server reachable <span class="highlight">(sessions synced)</span></div>
+<div class="line"><span class="prompt">vigil say</span> "ask claude to fix the failing test"</div>
+<div class="line"><span class="prompt">→</span> spoken summary <span class="highlight">"the fix is in, two tests still red"</span></div>
+</div>
+</div>
+</section>
+
+<section class="section" id="sources">
+<div class="container">
+<div class="section-header">
+<div class="kicker">Integrations</div>
+<h2>Supported Sources</h2>
+<p>Every channel, one interface.</p>
+</div>
+<div class="sources-grid">
+<div class="source-card">
+<div class="source-protocol">PROTOCOL: WHATSAPP</div>
+<h3>WhatsApp</h3>
+<p>PC via Chrome extension (DOM reader). Android via Notification Listener. Full message text on PC, notification preview on Android.</p>
+</div>
+<div class="source-card">
+<div class="source-protocol">PROTOCOL: TELEGRAM</div>
+<h3>Telegram</h3>
+<p>Official Bot API — channels, groups, DMs. Real-time streaming via webhook. Add the bot and it watches instantly.</p>
+</div>
+<div class="source-card">
+<div class="source-protocol">PROTOCOL: TWITTER</div>
+<h3>Twitter / X</h3>
+<p>Jina Reader polls configured accounts. DMs, mentions, keyword tracking. No API key needed, read-only.</p>
+</div>
+<div class="source-card">
+<div class="source-protocol">PROTOCOL: GMAIL</div>
+<h3>Gmail</h3>
+<p>OAuth 2.0 — full inbox access. Fetches complete message bodies, not just subject lines. Priority inbox and label-based rules.</p>
+</div>
+</div>
+</div>
+</section>
+
+<section class="section" id="dashboard">
+<div class="container">
+<div class="section-header">
+<div class="kicker">Session</div>
+<h2>Your Dashboard</h2>
+<p>Log in to connect sources, monitor messages, and test alerts.</p>
+</div>
+
+<div id="loginPanel">
+<div class="terminal-block" style="max-width:420px;margin:0 auto;">
+<div class="line" style="text-align:center;margin-bottom:12px;"><span class="highlight">// vigil session login</span></div>
+
+<div class="auth-tabs" style="display:flex;gap:2px;margin-bottom:16px;border-bottom:1px solid var(--c-border);">
+  <button class="auth-tab" data-tab="wallet" style="flex:1;padding:8px 4px;background:none;border:none;border-bottom:2px solid transparent;color:var(--c-text-secondary);font-family:var(--ff-mono);font-size:0.65rem;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="4" width="22" height="16" rx="2"/><circle cx="12" cy="12" r="2"/></svg>
+    wallet
+  </button>
+  <button class="auth-tab" data-tab="google" style="flex:1;padding:8px 4px;background:none;border:none;border-bottom:2px solid transparent;color:var(--c-text-secondary);font-family:var(--ff-mono);font-size:0.65rem;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;">
+    <svg width="18" height="18" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.54 28.59A14.5 14.5 0 0 1 9.5 24c0-1.59.28-3.14.76-4.59l-7.98-6.19A23.99 23.99 0 0 0 0 24c0 3.77.87 7.35 2.56 10.56l7.98-5.97z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 5.97C6.51 42.62 14.62 48 24 48z"/></svg>
+    google
+  </button>
+  <button class="auth-tab" data-tab="github" style="flex:1;padding:8px 4px;background:none;border:none;border-bottom:2px solid transparent;color:var(--c-text-secondary);font-family:var(--ff-mono);font-size:0.65rem;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.44 9.8 8.2 11.39.6.11.82-.26.82-.58 0-.29-.01-1.05-.02-2.06-3.34.73-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.09-.75.08-.73.08-.73 1.2.09 1.84 1.24 1.84 1.24 1.07 1.84 2.81 1.31 3.5 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.34-5.47-5.95 0-1.31.47-2.39 1.24-3.23-.12-.3-.54-1.53.12-3.18 0 0 1.01-.33 3.3 1.23.96-.27 1.98-.4 3-.4s2.04.13 3 .4c2.29-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.77.84 1.24 1.92 1.24 3.23 0 4.61-2.8 5.63-5.48 5.93.43.37.82 1.1.82 2.22 0 1.61-.01 2.9-.01 3.29 0 .32.22.7.83.58C20.56 21.8 24 17.31 24 12 24 5.37 18.63 0 12 0z"/></svg>
+    github
+  </button>
+  <button class="auth-tab" <!-- data-tab="admin" removed --> style="flex:1;padding:8px 4px;background:none;border:none;border-bottom:2px solid transparent;color:var(--c-text-secondary);font-family:var(--ff-mono);font-size:0.65rem;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
+    admin
+  </button>
+  <button class="auth-tab active" data-tab="email" style="flex:1;padding:8px 4px;background:none;border:none;border-bottom:2px solid var(--c-accent);color:var(--c-accent);font-family:var(--ff-mono);font-size:0.65rem;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M22 7l-10 7L2 7"/></svg>
+    email
+  </button>
+</div>
+
+<div id="authTabWallet" class="auth-panel" style="display:none;">
+<div class="line" style="text-align:center;padding:16px 0;">
+  <button class="btn-primary" id="walletConnectBtn" onclick="connectWallet()" style="width:100%;justify-content:center;padding:10px;">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right:8px;"><rect x="1" y="4" width="22" height="16" rx="2"/><circle cx="12" cy="12" r="2"/></svg>
+    connect wallet
+  </button>
+</div>
+</div>
+
+<div id="authTabGoogle" class="auth-panel" style="display:none;">
+<div class="line" style="text-align:center;padding:16px 0;">
+  <div id="g_id_onload" style="display:inline-block;"></div>
+  <button class="btn-primary" id="googleSignInBtn" onclick="initGoogleSignIn()" style="width:100%;justify-content:center;padding:10px;">
+    <svg width="20" height="20" viewBox="0 0 48 48" style="margin-right:8px;"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.54 28.59A14.5 14.5 0 0 1 9.5 24c0-1.59.28-3.14.76-4.59l-7.98-6.19A23.99 23.99 0 0 0 0 24c0 3.77.87 7.35 2.56 10.56l7.98-5.97z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 5.97C6.51 42.62 14.62 48 24 48z"/></svg>
+    sign in with google
+  </button>
+</div>
+</div>
+
+<div id="authTabGithub" class="auth-panel" style="display:none;">
+<div class="line" style="text-align:center;padding:16px 0;">
+  <button class="btn-primary" id="githubSignInBtn" onclick="initGitHubSignIn()" style="width:100%;justify-content:center;padding:10px;">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" style="margin-right:8px;"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.44 9.8 8.2 11.39.6.11.82-.26.82-.58 0-.29-.01-1.05-.02-2.06-3.34.73-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.09-.75.08-.73.08-.73 1.2.09 1.84 1.24 1.84 1.24 1.07 1.84 2.81 1.31 3.5 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.34-5.47-5.95 0-1.31.47-2.39 1.24-3.23-.12-.3-.54-1.53.12-3.18 0 0 1.01-.33 3.3 1.23.96-.27 1.98-.4 3-.4s2.04.13 3 .4c2.29-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.77.84 1.24 1.92 1.24 3.23 0 4.61-2.8 5.63-5.48 5.93.43.37.82 1.1.82 2.22 0 1.61-.01 2.9-.01 3.29 0 .32.22.7.83.58C20.56 21.8 24 17.31 24 12 24 5.37 18.63 0 12 0z"/></svg>
+    sign in with github
+  </button>
+</div>
+</div>
+
+<div id="authTabAdmin" class="auth-panel" style="display:none;">
+<div class="line" style="margin-bottom:8px;"><span class="prompt">master password</span></div>
+<div class="line"><input type="password" id="adminPassword" placeholder="enter master password" style="width:100%;padding:8px 12px;background:var(--c-surface-2);border:1px solid var(--c-border);color:var(--c-text);font-family:var(--ff-mono);font-size:0.8rem;"></div>
+<div class="line" style="margin-top:8px;">
+  <button class="btn-primary" onclick="adminLogin()" style="width:100%;justify-content:center;padding:10px;">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right:8px;"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
+    authenticate →
+  </button>
+</div>
+</div>
+
+<div id="authTabEmail" class="auth-panel">
+<div class="line"><span class="prompt">email</span></div>
+<div class="line"><input type="email" id="loginEmail" value="" placeholder="you@example.com" style="width:100%;padding:8px 12px;background:var(--c-surface-2);border:1px solid var(--c-border);color:var(--c-text);font-family:var(--ff-mono);font-size:0.8rem;"></div>
+<div class="line" style="margin-top:8px;"><span class="prompt">password</span></div>
+<div class="line"><input type="password" id="loginPassword" value="" placeholder="min 8 characters" style="width:100%;padding:8px 12px;background:var(--c-surface-2);border:1px solid var(--c-border);color:var(--c-text);font-family:var(--ff-mono);font-size:0.8rem;"></div>
+<div class="line" style="margin-top:10px;display:flex;gap:8px;">
+  <button class="btn-primary" onclick="emailLogin()" style="flex:1;padding:10px;font-size:0.8rem;">sign in →</button>
+  <button class="btn-secondary" onclick="emailRegister()" style="flex:1;padding:10px;font-size:0.8rem;">register</button>
+</div>
+</div>
+
+<div id="loginError" style="display:none;color:#e74c3c;font-size:0.75rem;margin-top:8px;text-align:center;"></div>
+</div>
+</div>
+</div>
+
+<div class="line" id="loginError" style="margin-top:8px;text-align:center;font-size:0.7rem;color:var(--c-error);display:none;"></div>
+</div>
+</div>
+
+<div class="session-panel" id="sessionPanel">
+<div class="session-status">
+<span class="dot online" id="sessionDot"></span>
+<span id="sessionUser">authenticated</span>
+<span style="color:var(--c-text-secondary);" id="sessionWallet"></span>
+<span style="flex:1;"></span>
+<span id="networkBadge" style="font-size:0.65rem;padding:2px 8px;border:1px solid var(--c-accent);color:var(--c-accent);display:none;">testnet</span>
+<button class="btn-secondary" style="padding:4px 12px;font-size:0.7rem;" onclick="logout()">disconnect</button>
+</div>
+
+<div class="sources-section">
+<h3 style="margin-bottom:16px;font-family:var(--ff-mono);font-size:0.8rem;color:var(--c-text-secondary);">// connect sources</h3>
+<div style="margin-bottom:12px;display:flex;gap:8px;align-items:center;">
+<button class="btn-primary source-btn" id="autoReadToggle" onclick="toggleAutoRead()" style="font-size:0.65rem;">🔊 auto-read on</button>
+<span style="font-size:0.65rem;color:var(--c-text-secondary);">speak incoming messages aloud</span>
+</div>
+<div class="source-cards" id="sourceCards">
+<div class="source-card" data-source="telegram">
+<div class="source-icon">✈</div>
+<div class="source-info">
+<div class="source-name">Telegram</div>
+<div class="source-status-text" id="telegramStatus">checking...</div>
+</div>
+<div class="source-action">
+<button class="btn-secondary source-btn" id="telegramBtn" onclick="connectTelegram()">connect</button>
+</div>
+</div>
+<div class="source-card" data-source="gmail">
+<div class="source-icon">@</div>
+<div class="source-info">
+<div class="source-name">Gmail</div>
+<div class="source-status-text" id="gmailStatus">checking...</div>
+</div>
+<div class="source-action">
+<button class="btn-secondary source-btn" id="gmailBtn" onclick="connectGmail()">connect</button>
+</div>
+</div>
+<div class="source-card" data-source="discord">
+<div class="source-icon">🔊</div>
+<div class="source-info">
+<div class="source-name">Discord</div>
+<div class="source-status-text" id="discordStatus">not connected</div>
+</div>
+<div class="source-action">
+<button class="btn-secondary source-btn" id="discordBtn" onclick="connectDiscord()">connect</button>
+</div>
+</div>
+<div class="source-card" data-source="twitter">
+<div class="source-icon">𝕏</div>
+<div class="source-info">
+<div class="source-name">Twitter / X</div>
+<div class="source-status-text" id="twitterStatus">not connected</div>
+</div>
+<div class="source-action">
+<button class="btn-secondary source-btn" id="twitterBtn" onclick="connectJina('twitter')">add profile</button>
+</div>
+</div>
+<div class="source-card" data-source="facebook">
+<div class="source-icon">f</div>
+<div class="source-info">
+<div class="source-name">Facebook</div>
+<div class="source-status-text" id="facebookStatus">not connected</div>
+</div>
+<div class="source-action">
+<button class="btn-secondary source-btn" id="facebookBtn" onclick="connectJina('facebook')">add profile</button>
+</div>
+</div>
+<div class="source-card" data-source="whatsapp">
+<div class="source-icon">💬</div>
+<div class="source-info">
+<div class="source-name">WhatsApp</div>
+<div class="source-status-text" id="whatsappStatus">not connected</div>
+</div>
+<div class="source-action">
+<button class="btn-secondary source-btn" id="whatsappBtn" onclick="connectWhatsApp()">install extension</button>
+</div>
+</div>
+</div>
+</div>
+
+<div id="telegramGroupPanel" style="display:none;margin-top:16px;">
+<div class="terminal-block">
+<div class="line" style="display:flex;justify-content:space-between;align-items:center;">
+<span><span class="highlight">// telegram — connected groups</span></span>
+<span style="display:flex;gap:6px;">
+<button class="btn-secondary" style="padding:4px 8px;font-size:0.65rem;" onclick="syncTelegramGroups()">sync</button>
+<button class="btn-secondary" style="padding:4px 8px;font-size:0.65rem;" onclick="loadTelegramGroups()">refresh</button>
+</span>
+</div>
+<div class="line" style="font-size:0.65rem;color:var(--c-text-secondary);padding:4px 0;">add the bot to any group and click "sync" to detect it. then send a message in the group to start monitoring.</div>
+<div id="telegramGroupList" style="margin-top:8px;">
+<div class="line" style="color:var(--c-text-secondary);">loading groups...</div>
+</div>
+</div>
+</div>
+
+<div id="briefPanel" style="margin-top:16px;display:none;">
+<div class="terminal-block">
+<div class="line" style="display:flex;justify-content:space-between;align-items:center;">
+<span><span class="highlight">// vigil brief</span> <span style="color:var(--c-text-secondary);font-size:0.7rem;">at a glance</span></span>
+<button class="btn-secondary" style="padding:4px 10px;font-size:0.65rem;" onclick="loadBrief()">refresh</button>
+</div>
+<div id="briefContent" style="padding:8px 0;">
+<div class="brief-grid" style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:8px;">
+<div class="brief-stat" style="background:var(--c-surface-2);padding:10px;text-align:center;border:1px solid var(--c-border);">
+  <div style="font-size:1.1rem;color:var(--c-accent);" id="briefToday">-</div>
+  <div style="font-size:0.6rem;color:var(--c-text-secondary);text-transform:uppercase;letter-spacing:0.05em;">today</div>
+</div>
+<div class="brief-stat" style="background:var(--c-surface-2);padding:10px;text-align:center;border:1px solid var(--c-border);">
+  <div style="font-size:1.1rem;color:var(--c-accent);" id="briefTotal">-</div>
+  <div style="font-size:0.6rem;color:var(--c-text-secondary);text-transform:uppercase;letter-spacing:0.05em;">total</div>
+</div>
+<div class="brief-stat" style="background:var(--c-surface-2);padding:10px;text-align:center;border:1px solid var(--c-border);">
+  <div style="font-size:1.1rem;color:var(--c-accent);" id="briefSources">-</div>
+  <div style="font-size:0.6rem;color:var(--c-text-secondary);text-transform:uppercase;letter-spacing:0.05em;">sources</div>
+</div>
+<div class="brief-stat" style="background:var(--c-surface-2);padding:10px;text-align:center;border:1px solid var(--c-border);">
+  <div style="font-size:1.1rem;color:var(--c-accent);" id="briefPriority">-</div>
+  <div style="font-size:0.6rem;color:var(--c-text-secondary);text-transform:uppercase;letter-spacing:0.05em;">priority</div>
+</div>
+</div>
+<div id="briefLatest" style="font-size:0.7rem;color:var(--c-text-secondary);"></div>
+</div>
+</div>
+</div>
+
+<div id="monitorPanel" style="margin-top:16px;">
+<div class="terminal-block">
+<div class="line" style="display:flex;justify-content:space-between;align-items:center;">
+<span><span class="highlight">// monitoring targets</span> <span style="color:var(--c-text-secondary);font-size:0.7rem;">watch profiles & groups for new posts</span></span>
+<button class="btn-secondary" style="padding:4px 10px;font-size:0.65rem;" onclick="pollTargetsNow()">poll now</button>
+</div>
+<div class="target-input-group">
+<select id="targetSource">
+<option value="twitter">X / Twitter</option>
+<option value="facebook">Facebook</option>
+<option value="telegram">Telegram</option>
+<option value="whatsapp">WhatsApp</option>
+</select>
+<input type="text" id="targetInput" placeholder="handle, username or URL /x.com/username">
+<input type="text" id="targetLabel" placeholder="label (optional)">
+<button onclick="addMonitorTarget()">+ watch</button>
+</div>
+<div id="targetList" style="margin-top:8px;">
+<div class="line" style="color:var(--c-text-secondary);font-size:0.75rem;">no targets yet. add a profile or group to monitor for new posts.</div>
+</div>
+</div>
+</div>
+
+<div id="savedUrlsPanel" style="display:none;margin-top:16px;">
+<div class="terminal-block">
+<div class="line" style="display:flex;justify-content:space-between;align-items:center;">
+<span><span class="highlight">// saved URLs</span> <span id="savedUrlsTargetLabel" style="color:var(--c-text-secondary);font-size:0.7rem;"></span></span>
+<button class="btn-secondary" style="padding:4px 10px;font-size:0.65rem;" onclick="showAddUrlInput()">+ save url</button>
+</div>
+<div id="addUrlInputGroup" style="display:none;margin-top:8px;padding:8px;background:var(--c-surface-2);border:1px solid var(--c-border);">
+<div class="line" style="margin-bottom:4px;"><span class="prompt">paste tweet / post URL to save</span></div>
+<div class="line" style="display:flex;gap:6px;flex-wrap:wrap;">
+<input type="text" id="saveUrlInput" placeholder="https://x.com/username/status/..." style="flex:1;min-width:200px;padding:6px 10px;background:var(--c-surface);border:1px solid var(--c-border);color:var(--c-text);font-family:var(--ff-mono);font-size:0.72rem;">
+<input type="text" id="saveUrlNote" placeholder="note (e.g. job posting)" style="flex:1;min-width:120px;padding:6px 10px;background:var(--c-surface);border:1px solid var(--c-border);color:var(--c-text);font-family:var(--ff-mono);font-size:0.72rem;">
+<button style="padding:6px 14px;background:var(--c-accent);color:var(--c-bg);border:none;font-family:var(--ff-mono);font-size:0.65rem;cursor:pointer;" onclick="saveUrlForCurrentTarget()">save</button>
+</div>
+</div>
+<div id="savedUrlsList" style="margin-top:8px;">
+<div class="line" style="color:var(--c-text-secondary);font-size:0.75rem;">no saved URLs yet.</div>
+</div>
+</div>
+</div>
+
+<div id="targetAlertsPanel" style="margin-top:16px;display:none;">
+<div class="terminal-block">
+<div class="line"><span class="highlight">// target alerts</span> <span style="color:var(--c-text-secondary);font-size:0.7rem;">new posts detected</span></div>
+<div id="targetAlertsList"></div>
+</div>
+</div>
+
+<div id="voicePanel" style="margin-top:16px;">
+<div class="terminal-block" style="cursor:pointer;" onclick="var n=this.nextElementSibling;n.style.display=n.style.display==='none'?'block':'none'">
+<div class="line"><span class="highlight">// voice settings</span> <span style="color:var(--c-text-secondary);font-size:0.7rem;">click to expand</span></div>
+<div class="line" style="font-size:0.75rem;color:var(--c-text-secondary);margin-top:4px;">current voice: <span id="currentVoiceLabel">en-US-JennyNeural</span></div>
+</div>
+<div style="display:none;padding:12px 0;">
+<div class="line" style="margin-bottom:8px;"><span class="prompt">select voice by region</span></div>
+<div class="line"><select id="voiceRegionSelect" style="width:100%;padding:8px 12px;background:var(--c-surface-2);border:1px solid var(--c-border);color:var(--c-text);font-family:var(--ff-mono);font-size:0.8rem;" onchange="updateVoiceList()">
+<option value="">— loading voices —</option>
+</select></div>
+<div class="line" style="margin-top:8px;"><span class="prompt">voice</span></div>
+<div class="line"><select id="voiceSelect" style="width:100%;padding:8px 12px;background:var(--c-surface-2);border:1px solid var(--c-border);color:var(--c-text);font-family:var(--ff-mono);font-size:0.8rem;" onchange="changeVoice()">
+<option value="">— select region first —</option>
+</select></div>
+</div>
+</div>
+
+<div id="settingsPanel" style="margin-top:16px;">
+<div class="terminal-block" style="cursor:pointer;" onclick="var n=document.getElementById('settingsContent');n.style.display=n.style.display==='none'?'block':'none'">
+<div class="line"><span class="highlight">// alert settings</span> <span style="color:var(--c-text-secondary);font-size:0.7rem;">click to expand</span></div>
+<div class="line" style="font-size:0.75rem;color:var(--c-text-secondary);margin-top:4px;">threshold: <span id="thresholdLabel">6</span> · rules: <span id="rulesCount">0</span> · priority groups: <span id="priorityCount">0</span></div>
+</div>
+<div id="settingsContent" style="display:none;padding:12px 0;">
+
+<div class="line" style="margin-bottom:6px;"><span class="prompt">importance threshold <span style="color:var(--c-text-secondary);font-size:0.65rem;">(messages scored ≥ this trigger alerts)</span></span></div>
+<div class="line" style="display:flex;align-items:center;gap:12px;margin-bottom:12px;">
+<input type="range" id="thresholdSlider" min="0" max="10" value="6" style="flex:1;accent-color:var(--c-accent);" oninput="document.getElementById('thresholdVal').textContent=this.value;updateThreshold(this.value)">
+<span id="thresholdVal" style="font-size:0.9rem;color:var(--c-accent);min-width:20px;">6</span>
+</div>
+
+<div class="line" style="margin-bottom:4px;"><span class="prompt">keyword rules <span style="color:var(--c-text-secondary);font-size:0.65rem;">(alert when these words appear)</span></span></div>
+<div class="line" style="display:flex;gap:6px;margin-bottom:8px;">
+<input type="text" id="keywordInput" placeholder="e.g. urgent, job, deal" style="flex:1;padding:6px 10px;background:var(--c-surface-2);border:1px solid var(--c-border);color:var(--c-text);font-family:var(--ff-mono);font-size:0.72rem;">
+<button style="padding:6px 14px;background:var(--c-accent);color:var(--c-bg);border:none;font-family:var(--ff-mono);font-size:0.65rem;cursor:pointer;" onclick="addKeywordRule()">+ add</button>
+</div>
+<div id="keywordRulesList"></div>
+
+<div class="line" style="margin-top:10px;margin-bottom:4px;"><span class="prompt">priority senders <span style="color:var(--c-text-secondary);font-size:0.65rem;">(always alert from these people)</span></span></div>
+<div class="line" style="display:flex;gap:6px;margin-bottom:8px;">
+<input type="text" id="senderInput" placeholder="e.g. @username" style="flex:1;padding:6px 10px;background:var(--c-surface-2);border:1px solid var(--c-border);color:var(--c-text);font-family:var(--ff-mono);font-size:0.72rem;">
+<button style="padding:6px 14px;background:var(--c-accent);color:var(--c-bg);border:none;font-family:var(--ff-mono);font-size:0.65rem;cursor:pointer;" onclick="addSenderRule()">+ add</button>
+</div>
+<div id="senderRulesList"></div>
+
+<div class="line" style="margin-top:10px;margin-bottom:4px;"><span class="prompt">priority groups <span style="color:var(--c-text-secondary);font-size:0.65rem;">(all messages from these groups get high alerts)</span></span></div>
+<div id="priorityGroupsList" style="margin-bottom:8px;"></div>
+
+</div>
+</div>
+</div>
+
+<div id="vaultPanel" style="margin-top:16px;display:none;">
+<div class="terminal-block">
+<div class="line" style="display:flex;justify-content:space-between;align-items:center;">
+<span><span class="highlight">// memory vault</span> <span style="color:var(--c-text-secondary);font-size:0.7rem;">on-chain message commitments</span></span>
+<span style="display:flex;gap:8px;">
+<select id="networkSelect" style="padding:4px 8px;background:var(--c-surface-2);border:1px solid var(--c-border);color:var(--c-text);font-family:var(--ff-mono);font-size:0.7rem;" onchange="switchNetwork()">
+<option value="10143">monad testnet</option>
+<option value="143">monad mainnet</option>
+</select>
+<button class="btn-primary" style="padding:4px 12px;font-size:0.7rem;" id="commitBtn" onclick="commitBatch()">commit batch</button>
+</span>
+</div>
+<div id="commitStatus" style="font-size:0.75rem;color:var(--c-text-secondary);margin-top:8px;"></div>
+<div id="batchList" style="margin-top:8px;">
+<div class="line" style="color:var(--c-text-secondary);font-size:0.75rem;">no batches yet. connect wallet and click "commit batch" to store important messages on-chain.</div>
+</div>
+</div>
+</div>
+
+<div class="query-bar" style="margin-top:16px;">
+<input type="text" id="queryInput" placeholder="query: e.g. source:telegram, sender:name" onkeydown="if(event.key==='Enter')queryMessages()">
+<button class="btn-primary" style="padding:10px 20px;" onclick="queryMessages()">search</button>
+</div>
+
+<div class="dashboard-preview" id="msgList">
+<div class="msg-row header">
+<span>source</span><span>sender</span><span>message</span><span>score</span>
+</div>
+<div class="msg-row" style="color:var(--c-text-secondary);font-style:italic;">
+<span colspan="4">— connect sources to see messages —</span>
+</div>
+</div>
+</div>
+</div>
+</section>
+
+<section class="section" id="demoSection">
+<div class="container">
+<div class="section-header">
+<div class="kicker">Audio</div>
+<h2>Voice Demo</h2>
+<p>Hear how alerts sound.</p>
+</div>
+<div class="voice-grid">
+<div>
+<ul class="voice-list">
+<li>Real-time TTS on priority messages — PC speakers or phone</li>
+<li>"check messages" voice command</li>
+<li>AI reads full message content</li>
+<li>Quiet hours with emergency bypass</li>
+<li>Works with screen off on Android</li>
+</ul>
+</div>
+<div>
+<div class="demo-input-group">
+<input type="text" id="demoInput" value="Deal alert from Deals Group. Price target at forty five hundred.">
+<button class="btn-primary" onclick="speakDemo()">speak →</button>
+</div>
+<div class="demo-log" id="demoLog">
+<div class="entry"><span class="time">● </span><span class="text">ready — enter text and click speak</span></div>
+</div>
+</div>
+</div>
+</div>
+</section>
+
+<section class="section cta-section">
+<div class="container">
+<h2>Try Vigil in 30 Seconds</h2>
+<p>No account. No credit card. Connect a source and hear your first alert.</p>
+<div class="hero-actions" style="justify-content: center;">
+<button class="btn-primary" onclick="document.getElementById('download').scrollIntoView({behavior:'smooth'})">download →</button>
+<button class="btn-secondary" onclick="document.getElementById('dashboard').scrollIntoView({behavior:'smooth'})">open dashboard</button>
+</div>
+</div>
+</section>
+
+<footer>
+<div class="container">
+<div>
+<div class="logo">vigil</div>
+<p>The hands-free attention layer. Vigil watches your channels, decides what matters, reads it aloud and takes your voice commands — reply, change the song, call, or act on screen. Android today; PC and car in the works.</p>
+</div>
+<div>
+<h4>Product</h4>
+<a href="#how">How It Works</a>
+<a href="#download">Downloads</a>
+<a href="#sources">Sources</a>
+<a href="#dashboard">Dashboard</a>
+</div>
+<div>
+<h4>Platform</h4>
+<a href="#" onclick="downloadExtension()">Chrome Extension</a>
+<a href="#" onclick="downloadApk()">Android App</a>
+<a href="live-demo.html">Live Demo</a>
+</div>
+<div>
+<h4>Connect</h4>
+<a href="#">Documentation</a>
+<a href="#">GitHub</a>
+<a href="#">Status</a>
+<a href="#">Contact</a>
+</div>
+</div>
+<div class="container"><div class="footer-bottom">© 2026 Vigil — the hands-free attention layer. Android today, PC and car in the works.</div></div>
+</footer>
+
+<script>
+(function(){
+  var API = window.location.origin;
+  var TOKEN = localStorage.getItem('vigil_token');
+  var WS = null;
+  var wsReconnectTimer = null;
+
+  window.speakDemo = function() {
+    var text = document.getElementById('demoInput').value.trim();
+    if (!text) return;
+    var log = document.getElementById('demoLog');
+    var entry = document.createElement('div');
+    entry.className = 'entry';
+    var t = new Date().toLocaleTimeString();
+    entry.innerHTML = '<span class="time">' + t + ' </span><span class="text">speaking: "' + text.substring(0, 60) + '..."</span>';
+    log.insertBefore(entry, log.firstChild);
+    fetch(API + '/api/tts?text=' + encodeURIComponent(text), {cache:'no-store'})
+      .then(function(r){ if(!r.ok)throw Error(r.status); return r.blob(); })
+      .then(function(blob){
+        var url = URL.createObjectURL(blob);
+        var audio = new Audio(url);
+        audio.onended = function(){ URL.revokeObjectURL(url); };
+        audio.play();
+      })
+      .catch(function(){
+        if(window.speechSynthesis){
+          var u = new SpeechSynthesisUtterance(text);
+          u.rate = 0.9;
+          window.speechSynthesis.speak(u);
+        }
+      });
+  };
+
+  window.connectWhatsApp = function() {
+    var btn = document.getElementById('whatsappBtn');
+    if (btn && btn.className === 'btn-primary source-btn') {
+      whatsappDisconnect();
+      return;
+    }
+    showWizard('whatsapp', 'whatsapp cloud api', whatsappStep0());
+  };
+  window.downloadApk = function() {
+    var link = document.createElement('a');
+    link.href = 'downloads/vigil-android-arm64.apk';
+    link.download = 'vigil-android-arm64.apk';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+  window.downloadExtension = function() {
+    var link = document.createElement('a');
+    link.href = 'downloads/vigil-chrome-extension.zip';
+    link.download = 'vigil-chrome-extension.zip';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  // ── Auth ──
+  var GOOGLE_CLIENT_ID = '';
+  var GITHUB_CLIENT_ID = '';
+
+  // Loads Google Identity Services only when a Google OAuth client id is
+  // actually configured. The script logs "Missing required parameter:
+  // client_id" when it is loaded without one, which showed up as a console
+  // error on every dashboard load.
+  function loadGoogleIdentityServices(clientId) {
+    return new Promise(function(resolve, reject){
+      if (window.google && window.google.accounts) return resolve(window.google);
+      var s = document.createElement('script');
+      s.src = 'https://accounts.google.com/gsi/client?client_id=' + encodeURIComponent(clientId);
+      s.async = true;
+      s.defer = true;
+      s.onload = function(){ resolve(window.google); };
+      s.onerror = function(){ reject(new Error('Google Identity Services could not be loaded')); };
+      document.head.appendChild(s);
+    });
+  }
+
+  fetch(API + '/api/auth/config').then(function(r){ return r.json(); }).then(function(d){
+    GOOGLE_CLIENT_ID = (d.google_oauth_client_id || d.google?.client_id || '');
+    GITHUB_CLIENT_ID = (d.github?.client_id || '');
+    if (GOOGLE_CLIENT_ID) {
+      loadGoogleIdentityServices(GOOGLE_CLIENT_ID).then(function(g){
+        if (!g || !g.accounts) return;
+        g.accounts.id.initialize({
+          client_id: GOOGLE_CLIENT_ID,
+          callback: function(response) {
+            if (response.credential) {
+              authFetch(API + '/api/auth/google', {id_token: response.credential})
+                .then(onLoginSuccess)
+                .catch(function(e){
+                  var err = document.getElementById('loginError');
+                  err.textContent = 'Google sign-in failed: ' + e.message;
+                  err.style.display = 'block';
+                });
+            }
+          }
+        });
+      }).catch(function(){});
+    }
+  }).catch(function(){});
+
+  // Restore session from localStorage
+  if (TOKEN) {
+    fetch(API + '/api/auth/verify', {headers: {'Authorization': 'Bearer ' + TOKEN}})
+      .then(function(r){ if (r.ok) return r.json(); else throw Error(); })
+      .then(function(){
+        var saved = localStorage.getItem('vigil_user');
+        var user = saved ? JSON.parse(saved) : {};
+        var wallet = localStorage.getItem('vigil_wallet') || '';
+        document.getElementById('loginPanel').style.display = 'none';
+        document.getElementById('sessionPanel').classList.add('active');
+        document.getElementById('voiceAssistantLog').innerHTML = '<div class="msg bot"><span>session restored. tap 🎤 and speak a command.</span></div>';
+        document.getElementById('sessionUser').textContent = user.name || user.email || 'authenticated';
+        if (wallet) {
+          document.getElementById('sessionWallet').textContent = ' — ' + wallet.substring(0,6) + '...' + wallet.substring(38);
+          document.getElementById('networkBadge').style.display = 'inline';
+          document.getElementById('vaultPanel').style.display = 'block';
+        } else {
+          document.getElementById('sessionWallet').textContent = ' — ' + (user.email || '');
+        }
+        connectWs();
+        fetchMessages();
+        loadSourceStatus();
+        loadMonitorTargets();
+        loadSettings();
+        loadVoices();
+        loadBrief();
+        checkVoiceSupport();
+      })
+      .catch(function(){
+        TOKEN = null;
+        localStorage.removeItem('vigil_token');
+        localStorage.removeItem('vigil_user');
+        localStorage.removeItem('vigil_wallet');
+      });
+  }
+
+  function authHeaders() {
+    return TOKEN ? {'Authorization': 'Bearer ' + TOKEN} : {};
+  }
+
+  function onLoginSuccess(data) {
+    TOKEN = data.token;
+    localStorage.setItem('vigil_token', data.token);
+    localStorage.setItem('vigil_user', JSON.stringify(data.user || {}));
+    localStorage.setItem('vigil_wallet', data.user?.wallet_address || '');
+    var user = data.user || {};
+    document.getElementById('loginPanel').style.display = 'none';
+    document.getElementById('sessionPanel').classList.add('active');
+    document.getElementById('voiceAssistantLog').innerHTML = '<div class="msg bot"><span>connected. tap 🎤 and speak a command.</span></div>';
+    document.getElementById('sessionUser').textContent = user.name || user.email || 'authenticated';
+    if (user.wallet_address) {
+      var addr = user.wallet_address;
+      document.getElementById('sessionWallet').textContent = ' — ' + addr.substring(0,6) + '...' + addr.substring(38);
+      document.getElementById('networkBadge').style.display = 'inline';
+      document.getElementById('vaultPanel').style.display = 'block';
+    } else {
+      document.getElementById('sessionWallet').textContent = ' — ' + user.email;
+    }
+    connectWs();
+    fetchMessages();
+    loadSourceStatus();
+    loadMonitorTargets();
+    loadSettings();
+    loadVoices();
+    loadBrief();
+    checkVoiceSupport();
+  }
+
+  function authFetch(url, body) {
+    var err = document.getElementById('loginError');
+    err.style.display = 'none';
+    return fetch(url, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(body)
+    }).then(function(r){
+      if (!r.ok) return r.json().then(function(e){ throw Error(e.detail || 'request failed'); });
+      return r.json();
+    });
+  }
+
+  document.getElementById('loginPassword').addEventListener('keydown', function(e) {
+    if (e.key === 'Enter') emailLogin();
+  });
+  document.getElementById('loginEmail').addEventListener('keydown', function(e) {
+    if (e.key === 'Enter') emailLogin();
+  });
+
+  window.adminLogin = function() {
+    var err = document.getElementById('loginError');
+    var pass = document.getElementById('adminPassword').value;
+    if (!pass) return;
+    err.style.display = 'none';
+    fetch(API + '/api/auth/admin-login', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({password: pass}),
+    })
+      .then(function(r){
+        if (!r.ok) throw Error('Admin login failed');
+        return r.json();
+      })
+      .then(function(d){
+        onLoginSuccess(d);
+        document.getElementById('adminPassword').value = '';
+      })
+      .catch(function(e){
+        err.textContent = e.message;
+        err.style.display = 'block';
+      });
+  };
+
+  window.emailLogin = function() {
+    var email = document.getElementById('loginEmail').value.trim();
+    var pass = document.getElementById('loginPassword').value;
+    if (!email || !pass) return;
+    var btn = document.querySelector('#authEmailBlock .btn-primary');
+    btn.textContent = 'connecting...';
+    btn.disabled = true;
+    authFetch(API + '/api/auth/login', {email: email, password: pass})
+      .then(onLoginSuccess)
+      .catch(function(e){
+        btn.textContent = 'sign in';
+        btn.disabled = false;
+        var err = document.getElementById('loginError');
+        err.textContent = e.message;
+        err.style.display = 'block';
+      });
+  };
+
+  window.emailRegister = function() {
+    var email = document.getElementById('loginEmail').value.trim();
+    var pass = document.getElementById('loginPassword').value;
+    var name = email.split('@')[0];
+    if (!email || !pass) return;
+    if (pass.length < 8) {
+      var err = document.getElementById('loginError');
+      err.textContent = 'password must be at least 8 characters';
+      err.style.display = 'block';
+      return;
+    }
+    var btn = document.querySelector('#authEmailBlock .btn-secondary');
+    btn.textContent = 'creating...';
+    btn.disabled = true;
+    authFetch(API + '/api/auth/register', {name: name, email: email, password: pass})
+      .then(onLoginSuccess)
+      .catch(function(e){
+        btn.textContent = 'create account';
+        btn.disabled = false;
+        var err = document.getElementById('loginError');
+        err.textContent = e.message;
+        err.style.display = 'block';
+      });
+  };
+
+  window.logout = function() {
+    if (TOKEN) {
+      fetch(API + '/api/auth/logout', {method: 'POST', headers: {'Authorization': 'Bearer ' + TOKEN}});
+    }
+    TOKEN = null;
+    WALLET_ADDRESS = null;
+    localStorage.removeItem('vigil_token');
+    localStorage.removeItem('vigil_user');
+    localStorage.removeItem('vigil_wallet');
+    disconnectWs();
+    document.getElementById('sessionPanel').classList.remove('active');
+    document.getElementById('loginPanel').style.display = 'block';
+    document.getElementById('chatToggle').style.display = 'none';
+    document.getElementById('chatPanel').style.display = 'none';
+    document.getElementById('chatToggle').className = '';
+    document.getElementById('vaultPanel').style.display = 'none';
+    document.getElementById('networkBadge').style.display = 'none';
+    document.getElementById('msgList').innerHTML = '<div class="msg-row header"><span>source</span><span>sender</span><span>message</span><span>score</span></div>\n<div class="msg-row" style="color:var(--c-text-secondary);font-style:italic;"><span colspan="4">— disconnected —</span></div>';
+  };
+
+  // ── Google Sign-In ──
+  window.initGoogleSignIn = function() {
+    if (!GOOGLE_CLIENT_ID) {
+      var err = document.getElementById('loginError');
+      err.textContent = 'Google OAuth not configured. Add GOOGLE_OAUTH_CLIENT_ID to .env';
+      err.style.display = 'block';
+      return;
+    }
+    var btn = document.getElementById('googleSignInBtn');
+    btn.textContent = 'opening Google...';
+    btn.disabled = true;
+    loadGoogleIdentityServices(GOOGLE_CLIENT_ID).then(function(g){
+      if (!g || !g.accounts) throw new Error('Google Identity Services not loaded');
+      g.accounts.id.prompt(function(){
+        btn.textContent = '▣ sign in with google';
+        btn.disabled = false;
+      });
+    }).catch(function(e){
+      btn.textContent = '▣ sign in with google';
+      btn.disabled = false;
+      var err = document.getElementById('loginError');
+      err.textContent = e.message || 'Google Identity Services not loaded. Check internet connection.';
+      err.style.display = 'block';
+    });
+  };
+
+  // ── GitHub Sign-In ──
+  window.initGitHubSignIn = function() {
+    if (!GITHUB_CLIENT_ID) {
+      var err = document.getElementById('loginError');
+      err.textContent = 'GitHub OAuth not configured. Add GITHUB_OAUTH_CLIENT_ID to .env';
+      err.style.display = 'block';
+      return;
+    }
+    var redirect = window.location.origin + '/';
+    var url = 'https://github.com/login/oauth/authorize'
+      + '?client_id=' + encodeURIComponent(GITHUB_CLIENT_ID)
+      + '&redirect_uri=' + encodeURIComponent(redirect + '?github_oauth=1')
+      + '&scope=read:user%20user:email';
+    window.location.href = url;
+  };
+
+  // Handle GitHub OAuth redirect
+  (function(){
+    var params = new URLSearchParams(window.location.search);
+    if (params.get('github_oauth') === '1') {
+      var code = params.get('code');
+      if (code) {
+        authFetch(API + '/api/auth/github', {code: code})
+          .then(function(data){
+            onLoginSuccess(data);
+            history.replaceState(null, '', window.location.pathname);
+          })
+          .catch(function(e){
+            var err = document.getElementById('loginError');
+            err.textContent = 'GitHub sign-in failed: ' + e.message;
+            err.style.display = 'block';
+            history.replaceState(null, '', window.location.pathname);
+          });
+      }
+    }
+  })();
+
+  // ── Vigil Brief ──
+  function loadBrief() {
+    fetch(API + '/api/dashboard/brief', {headers: authHeaders()})
+      .then(function(r){ return r.json(); })
+      .then(function(d){
+        document.getElementById('briefPanel').style.display = 'block';
+        document.getElementById('briefToday').textContent = d.today || 0;
+        document.getElementById('briefTotal').textContent = d.total_messages || 0;
+        document.getElementById('briefSources').textContent = Object.keys(d.sources || {}).length;
+        document.getElementById('briefPriority').textContent = d.priority_group_count || 0;
+
+        var latestHtml = '';
+        if (d.latest && d.latest.length) {
+          latestHtml = '<div style="margin-top:4px;"><span style="color:var(--c-accent);">latest</span>';
+          d.latest.forEach(function(m){
+            latestHtml += '<div style="padding:3px 0;display:flex;gap:6px;"><span style="color:var(--c-text-secondary);min-width:60px;">' + escapeHtml(m.source) + '</span><span style="color:var(--c-text);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + escapeHtml(m.text) + '</span></div>';
+          });
+          latestHtml += '</div>';
+        } else {
+          latestHtml = '<span style="color:var(--c-text-secondary);">no messages yet. connect sources above.</span>';
+        }
+        document.getElementById('briefLatest').innerHTML = latestHtml;
+      })
+      .catch(function(){});
+  }
+
+  // ── Source status ──
+  function loadSourceStatus() {
+    fetch(API + '/api/sources', {headers: authHeaders()})
+      .then(function(r){ return r.json(); })
+      .then(function(data){
+        if (!data || !data.sources) return;
+        data.sources.forEach(function(s){
+          var el = document.getElementById(s.id + 'Status');
+          var btn = document.getElementById(s.id + 'Btn');
+          if (el) {
+            if (s.connected) {
+              el.textContent = 'connected' + (s.bot_username ? ' — @' + s.bot_username : '') + (s.profile_count ? ' (' + s.profile_count + ')' : '');
+              el.style.color = 'var(--c-accent)';
+            } else {
+              el.textContent = s.id === 'whatsapp' ? 'not connected' : 'not connected';
+              el.style.color = 'var(--c-text-secondary)';
+            }
+          }
+          if (btn && s.connected) {
+            btn.textContent = s.id === 'twitter' || s.id === 'facebook' ? 'watching' : 'connected';
+            btn.className = 'btn-primary source-btn';
+          }
+          if (s.id === 'telegram' && s.connected && s.group_count > 0) {
+            setTimeout(loadTelegramGroups, 1500);
+          }
+        });
+      })
+      .catch(function(){});
+  }
+
+  // ── Monitoring Targets ──
+  window.addMonitorTarget = function() {
+    var source = document.getElementById('targetSource').value;
+    var targetId = document.getElementById('targetInput').value.trim();
+    var label = document.getElementById('targetLabel').value.trim();
+    if (!targetId) { alert('enter a handle, username or URL'); return; }
+    var btn = document.querySelector('#monitorPanel button');
+    btn.textContent = 'adding...';
+    btn.disabled = true;
+    fetch(API + '/api/targets', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + TOKEN},
+      body: JSON.stringify({source: source, target_type: 'profile', target_id: targetId, label: label})
+    })
+    .then(function(r){
+      if (!r.ok) { if (r.status === 409) throw Error('already watching this target'); throw Error('failed'); }
+      return r.json();
+    })
+    .then(function(){
+      document.getElementById('targetInput').value = '';
+      document.getElementById('targetLabel').value = '';
+      loadMonitorTargets();
+    })
+    .catch(function(e){
+      alert(e.message);
+    })
+    .finally(function(){
+      btn.textContent = '+ watch';
+      btn.disabled = false;
+    });
+  };
+
+  function loadMonitorTargets() {
+    fetch(API + '/api/targets', {headers: authHeaders()})
+      .then(function(r){ return r.json(); })
+      .then(function(data){
+        var list = document.getElementById('targetList');
+        if (!data.targets || data.targets.length === 0) {
+          list.innerHTML = '<div class="line" style="color:var(--c-text-secondary);font-size:0.75rem;">no targets yet. add a profile or group to monitor for new posts.</div>';
+          return;
+        }
+        var html = '';
+        data.targets.forEach(function(t){
+          var icon = t.source === 'twitter' ? '𝕏' : t.source === 'facebook' ? 'f' : t.source === 'telegram' ? '✈' : '💬';
+          var status = t.enabled ? (t.last_checked ? 'checked ' + timeAgo(t.last_checked) : 'waiting') : 'paused';
+          html += '<div class="target-row">'
+            + '<span class="src-badge">' + icon + ' ' + t.source + '</span>'
+            + '<span class="t-label" title="' + escapeHtml(t.target_id) + '">' + escapeHtml(t.label || t.target_id) + '</span>'
+            + '<span class="t-status">' + status + '</span>'
+            + '<span class="t-actions">'
+            + (t.source === 'twitter' ? '<button onclick="showSavedUrls(' + t.id + ',\'' + escapeHtml(t.label || t.target_id) + '\')" title="save post URLs">🔗</button>' : '')
+            + '<button onclick="toggleMonitorTarget(' + t.id + ',' + (t.enabled ? 'false' : 'true') + ')" title="' + (t.enabled ? 'pause' : 'resume') + '">' + (t.enabled ? '⏸' : '▶') + '</button>'
+            + '<button class="btn-danger" onclick="deleteMonitorTarget(' + t.id + ')" title="remove">✕</button>'
+            + '</span>'
+            + '</div>';
+        });
+        list.innerHTML = html;
+      })
+      .catch(function(){});
+  }
+
+  window.toggleMonitorTarget = function(id, enabled) {
+    fetch(API + '/api/targets/' + id, {
+      method: 'PUT',
+      headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + TOKEN},
+      body: JSON.stringify({enabled: enabled})
+    })
+    .then(function(r){ return r.json(); })
+    .then(function(){ loadMonitorTargets(); })
+    .catch(function(){});
+  };
+
+  window.deleteMonitorTarget = function(id) {
+    if (!confirm('Remove this target?')) return;
+    fetch(API + '/api/targets/' + id, {
+      method: 'DELETE',
+      headers: {'Authorization': 'Bearer ' + TOKEN}
+    })
+    .then(function(r){ return r.json(); })
+    .then(function(){
+      loadMonitorTargets();
+      document.getElementById('savedUrlsPanel').style.display = 'none';
+    })
+    .catch(function(){});
+  };
+
+  window.pollTargetsNow = function() {
+    var btn = document.querySelector('#monitorPanel .btn-secondary');
+    btn.textContent = 'polling...';
+    btn.disabled = true;
+    fetch(API + '/api/targets/poll', {headers: authHeaders()})
+      .then(function(r){ return r.json(); })
+      .then(function(data){
+        if (data.new_posts > 0) {
+          showAlert('found ' + data.new_posts + ' new posts');
+          loadMonitorTargets();
+        }
+      })
+      .catch(function(){})
+      .finally(function(){
+        btn.textContent = 'poll now';
+        btn.disabled = false;
+      });
+  };
+
+  // ── Saved URLs ──
+  var currentSavedUrlTargetId = null;
+
+  window.showSavedUrls = function(targetId, label) {
+    currentSavedUrlTargetId = targetId;
+    var panel = document.getElementById('savedUrlsPanel');
+    document.getElementById('savedUrlsTargetLabel').textContent = 'for ' + label;
+    panel.style.display = 'block';
+    loadSavedUrls(targetId);
+  };
+
+  function loadSavedUrls(targetId) {
+    fetch(API + '/api/targets/' + targetId + '/saved-urls', {headers: authHeaders()})
+      .then(function(r){ return r.json(); })
+      .then(function(data){
+        var list = document.getElementById('savedUrlsList');
+        if (!data.urls || data.urls.length === 0) {
+          list.innerHTML = '<div class="line" style="color:var(--c-text-secondary);font-size:0.75rem;">no saved URLs yet. save tweets, job posts, or anything important.</div>';
+          return;
+        }
+        var html = '';
+        data.urls.forEach(function(u){
+          html += '<div class="saved-url-row">'
+            + '<span class="su-url"><a href="' + escapeHtml(u.url) + '" target="_blank" style="color:var(--c-accent);">' + escapeHtml(u.title || u.url.substring(0,50)) + '</a></span>'
+            + '<span class="su-note">' + escapeHtml(u.note || '') + '</span>'
+            + '<span class="su-time">' + timeAgo(u.created_at) + '</span>'
+            + '<button onclick="deleteSavedUrl(' + u.id + ')" title="delete">✕</button>'
+            + '</div>';
+        });
+        list.innerHTML = html;
+      })
+      .catch(function(){});
+  }
+
+  window.showAddUrlInput = function() {
+    var g = document.getElementById('addUrlInputGroup');
+    g.style.display = g.style.display === 'none' ? 'block' : 'none';
+    if (g.style.display === 'block') document.getElementById('saveUrlInput').focus();
+  };
+
+  window.saveUrlForCurrentTarget = function() {
+    if (!currentSavedUrlTargetId) return;
+    var url = document.getElementById('saveUrlInput').value.trim();
+    var note = document.getElementById('saveUrlNote').value.trim();
+    if (!url) { alert('paste a URL'); return; }
+    fetch(API + '/api/targets/' + currentSavedUrlTargetId + '/saved-urls', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + TOKEN},
+      body: JSON.stringify({url: url, title: url.substring(0,80), note: note})
+    })
+    .then(function(r){ return r.json(); })
+    .then(function(){
+      document.getElementById('saveUrlInput').value = '';
+      document.getElementById('saveUrlNote').value = '';
+      document.getElementById('addUrlInputGroup').style.display = 'none';
+      loadSavedUrls(currentSavedUrlTargetId);
+    })
+    .catch(function(){});
+  };
+
+  window.deleteSavedUrl = function(id) {
+    if (!confirm('Delete this saved URL?')) return;
+    fetch(API + '/api/targets/saved-urls/' + id, {
+      method: 'DELETE',
+      headers: {'Authorization': 'Bearer ' + TOKEN}
+    })
+    .then(function(r){ return r.json(); })
+    .then(function(){ loadSavedUrls(currentSavedUrlTargetId); })
+    .catch(function(){});
+  };
+
+  // ── Target alerts ──
+  function addTargetAlert(alert) {
+    var panel = document.getElementById('targetAlertsPanel');
+    panel.style.display = 'block';
+    var list = document.getElementById('targetAlertsList');
+    var entry = document.createElement('div');
+    entry.className = 'target-alert';
+    var t = new Date().toLocaleTimeString();
+    entry.innerHTML = '<span class="a-src">' + (alert.source === 'twitter' ? '𝕏' : alert.source === 'facebook' ? 'f' : '📡') + '</span>'
+      + '<span class="a-text"><strong>' + escapeHtml(alert.sender || alert.target_label || '') + '</strong> — ' + escapeHtml((alert.text || '').substring(0, 120)) + '</span>'
+      + '<span class="a-time">' + t + '</span>';
+    list.insertBefore(entry, list.firstChild);
+    while (list.children.length > 20) list.removeChild(list.lastChild);
+  }
+
+  // ── Generic terminal wizard ──
+  function closeWizard(id) {
+    var p = document.getElementById(id + 'Wizard');
+    if (p) p.style.display = 'none';
+  }
+
+  function showWizard(sourceId, title, stepsHtml) {
+    var panel = document.getElementById(sourceId + 'Wizard');
+    if (!panel) {
+      panel = document.createElement('div');
+      panel.id = sourceId + 'Wizard';
+      panel.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;z-index:99999;background:rgba(0,0,0,0.85);display:flex;align-items:center;justify-content:center;';
+      panel.addEventListener('click', function(e) { if (e.target === panel) closeWizard(sourceId); });
+      document.body.appendChild(panel);
+    }
+    panel.innerHTML = '<div class="terminal-block" style="max-width:520px;width:90%;max-height:80vh;overflow-y:auto;margin:0;animation:fadeIn 0.2s;">'
+      + '<div class="line" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">'
+      + '<span><span class="highlight">// ' + escapeHtml(title) + '</span></span>'
+      + '<span onclick="closeWizard(\'' + sourceId + '\')" style="cursor:pointer;color:var(--c-text-secondary);font-size:1.1rem;">✕</span>'
+      + '</div>'
+      + '<div id="' + sourceId + 'WizardBody">' + stepsHtml + '</div>'
+      + '<div id="' + sourceId + 'WizardLog" style="margin-top:8px;font-size:0.7rem;color:var(--c-text-secondary);"></div>'
+      + '</div>';
+    panel.style.display = 'flex';
+    setTimeout(function(){
+      var btn = document.getElementById(sourceId + 'WizardConnectBtn');
+      var handler = window[sourceId + 'WizardConnect'];
+      if (btn && handler) btn.onclick = handler;
+    }, 50);
+  }
+
+  function wizardLog(sourceId, msg) {
+    var log = document.getElementById(sourceId + 'WizardLog');
+    if (log) log.innerHTML = '<span style="color:var(--c-text-secondary);">> ' + escapeHtml(msg) + '</span>';
+  }
+
+  function updateSourceUI(sourceId, connected, label) {
+    var btn = document.getElementById(sourceId + 'Btn');
+    var status = document.getElementById(sourceId + 'Status');
+    if (btn) {
+      btn.textContent = connected ? (sourceId === 'twitter' || sourceId === 'facebook' ? 'watching' : 'connected') : 'connect';
+      btn.className = connected ? 'btn-primary source-btn' : 'btn-secondary source-btn';
+    }
+    if (status) {
+      if (connected) {
+        status.textContent = label || 'connected';
+        status.style.color = 'var(--c-accent)';
+      } else {
+        status.textContent = 'not connected';
+        status.style.color = 'var(--c-text-secondary)';
+      }
+    }
+  }
+
+  // ── Discord wizard steps ──
+  function discordStep0() {
+    return '<div class="line"><span class="prompt">step 1/3 — create a Discord bot</span></div>'
+      + '<div class="line" style="color:var(--c-text-secondary);font-size:0.75rem;margin:8px 0;">1. go to <span class="highlight">https://discord.com/developers/applications</span></div>'
+      + '<div class="line" style="color:var(--c-text-secondary);font-size:0.75rem;margin:4px 0;">2. click <span class="highlight">New Application</span> → give it a name</div>'
+      + '<div class="line" style="color:var(--c-text-secondary);font-size:0.75rem;margin:4px 0;">3. go to <span class="highlight">Bot</span> tab → <span class="highlight">Reset Token</span></div>'
+      + '<div class="line" style="color:var(--c-text-secondary);font-size:0.75rem;margin:4px 0;">4. enable <span class="highlight">Message Content Intent</span> under Privileged Gateway Intents</div>'
+      + '<div class="line" style="margin-top:12px;"><span class="prompt">paste your bot token:</span></div>'
+      + '<div class="line" style="margin:6px 0;"><input type="text" id="discordWizardToken" placeholder="paste token here" style="width:100%;padding:10px 12px;background:var(--c-surface-2);border:1px solid var(--c-border);color:var(--c-text);font-family:var(--ff-mono);font-size:0.8rem;"></div>'
+      + '<div class="line" style="margin-top:10px;display:flex;gap:8px;">'
+      + '<button class="btn-primary" id="discordWizardConnectBtn" style="flex:1;">connect →</button>'
+      + '<button class="btn-secondary" onclick="closeWizard(\'discord\')">cancel</button>'
+      + '</div>';
+  }
+
+  function discordStep1() {
+    return '<div class="line"><span class="prompt">step 2/3 — add bot to server</span></div>'
+      + '<div class="line" style="color:var(--c-accent);font-size:0.8rem;margin:8px 0;">✓ discord connected</div>'
+      + '<div class="line" style="color:var(--c-text-secondary);font-size:0.75rem;margin:8px 0;">1. in Discord Developer Portal, go to <span class="highlight">OAuth2 → URL Generator</span></div>'
+      + '<div class="line" style="color:var(--c-text-secondary);font-size:0.75rem;margin:4px 0;">2. select scopes: <span class="highlight">bot</span>, <span class="highlight">applications.commands</span></div>'
+      + '<div class="line" style="color:var(--c-text-secondary);font-size:0.75rem;margin:4px 0;">3. select permissions: <span class="highlight">Read Messages</span>, <span class="highlight">Send Messages</span></div>'
+      + '<div class="line" style="color:var(--c-text-secondary);font-size:0.75rem;margin:4px 0;">4. open the generated URL → add bot to your server</div>'
+      + '<div class="line" style="margin-top:10px;">'
+      + '<button class="btn-primary" onclick="closeWizard(\'discord\')">done ✓</button>'
+      + '</div>';
+  }
+
+  // ── Twitter/X wizard steps ──
+  function twitterStep0() {
+    return '<div class="line"><span class="prompt">step 1/2 — enter X username</span></div>'
+      + '<div class="line" style="color:var(--c-text-secondary);font-size:0.75rem;margin:8px 0;">enter the X / Twitter username you want to monitor</div>'
+      + '<div class="line" style="margin:6px 0;"><input type="text" id="twitterWizardHandle" placeholder="@username or handle" style="width:100%;padding:10px 12px;background:var(--c-surface-2);border:1px solid var(--c-border);color:var(--c-text);font-family:var(--ff-mono);font-size:0.8rem;"></div>'
+      + '<div class="line" style="margin-top:10px;display:flex;gap:8px;">'
+      + '<button class="btn-primary" id="twitterWizardConnectBtn" style="flex:1;">watch →</button>'
+      + '<button class="btn-secondary" onclick="closeWizard(\'twitter\')">cancel</button>'
+      + '</div>';
+  }
+
+  function twitterStep1(handle) {
+    return '<div class="line"><span class="prompt">step 2/2 — monitoring</span></div>'
+      + '<div class="line" style="color:var(--c-accent);font-size:0.8rem;margin:8px 0;">✓ watching <span class="highlight">@' + escapeHtml(handle) + '</span></div>'
+      + '<div class="line" style="color:var(--c-text-secondary);font-size:0.75rem;">new posts will appear in the message feed</div>'
+      + '<div class="line" style="margin-top:10px;">'
+      + '<button class="btn-primary" onclick="closeWizard(\'twitter\')">done ✓</button>'
+      + '</div>';
+  }
+
+  // ── Facebook wizard steps ──
+  function facebookStep0() {
+    return '<div class="line"><span class="prompt">step 1/2 — enter page name</span></div>'
+      + '<div class="line" style="color:var(--c-text-secondary);font-size:0.75rem;margin:8px 0;">enter the Facebook page name or handle you want to monitor</div>'
+      + '<div class="line" style="margin:6px 0;"><input type="text" id="facebookWizardHandle" placeholder="page name or handle" style="width:100%;padding:10px 12px;background:var(--c-surface-2);border:1px solid var(--c-border);color:var(--c-text);font-family:var(--ff-mono);font-size:0.8rem;"></div>'
+      + '<div class="line" style="margin-top:10px;display:flex;gap:8px;">'
+      + '<button class="btn-primary" id="facebookWizardConnectBtn" style="flex:1;">watch →</button>'
+      + '<button class="btn-secondary" onclick="closeWizard(\'facebook\')">cancel</button>'
+      + '</div>';
+  }
+
+  function facebookStep1(handle) {
+    return '<div class="line"><span class="prompt">step 2/2 — monitoring</span></div>'
+      + '<div class="line" style="color:var(--c-accent);font-size:0.8rem;margin:8px 0;">✓ watching <span class="highlight">' + escapeHtml(handle) + '</span></div>'
+      + '<div class="line" style="color:var(--c-text-secondary);font-size:0.75rem;">new posts will appear in the message feed</div>'
+      + '<div class="line" style="margin-top:10px;">'
+      + '<button class="btn-primary" onclick="closeWizard(\'facebook\')">done ✓</button>'
+      + '</div>';
+  }
+
+  // ── Gmail wizard steps ──
+  function gmailStep0() {
+    return '<div class="line"><span class="prompt">step 1/3 — enable Gmail API</span></div>'
+      + '<div class="line" style="color:var(--c-text-secondary);font-size:0.75rem;margin:8px 0;">1. go to <span class="highlight">https://console.cloud.google.com</span></div>'
+      + '<div class="line" style="color:var(--c-text-secondary);font-size:0.75rem;margin:4px 0;">2. create or select a project</div>'
+      + '<div class="line" style="color:var(--c-text-secondary);font-size:0.75rem;margin:4px 0;">3. enable <span class="highlight">Gmail API</span></div>'
+      + '<div class="line" style="margin-top:10px;display:flex;gap:8px;">'
+      + '<button class="btn-primary" onclick="gmailNextStep()" style="flex:1;">next →</button>'
+      + '<button class="btn-secondary" onclick="closeWizard(\'gmail\')">cancel</button>'
+      + '</div>';
+  }
+
+  function gmailStep1() {
+    return '<div class="line"><span class="prompt">step 2/3 — create OAuth credentials</span></div>'
+      + '<div class="line" style="color:var(--c-text-secondary);font-size:0.75rem;margin:8px 0;">1. go to <span class="highlight">APIs & Services → Credentials</span></div>'
+      + '<div class="line" style="color:var(--c-text-secondary);font-size:0.75rem;margin:4px 0;">2. click <span class="highlight">Create Credentials → OAuth client ID</span></div>'
+      + '<div class="line" style="color:var(--c-text-secondary);font-size:0.75rem;margin:4px 0;">3. application type: <span class="highlight">Web application</span></div>'
+      + '<div class="line" style="color:var(--c-text-secondary);font-size:0.75rem;margin:4px 0;">4. add redirect URI:</div>'
+      + '<div class="line" style="background:var(--c-surface);padding:6px;font-size:0.72rem;margin:4px 0;">https://vigil-monitor-production.up.railway.app/api/sources/gmail/callback</div>'
+      + '<div class="line" style="margin-top:10px;display:flex;gap:8px;">'
+      + '<button class="btn-primary" onclick="gmailNextStep()" style="flex:1;">next →</button>'
+      + '<button class="btn-secondary" onclick="closeWizard(\'gmail\')">cancel</button>'
+      + '</div>';
+  }
+
+  function gmailStep2() {
+    return '<div class="line"><span class="prompt">step 3/3 — set env vars</span></div>'
+      + '<div class="line" style="color:var(--c-text-secondary);font-size:0.75rem;margin:8px 0;">set these on Railway (or .env):</div>'
+      + '<div class="line" style="background:var(--c-surface);padding:6px;font-size:0.72rem;margin:4px 0;">GMAIL_OAUTH_CLIENT_ID=<span style="color:var(--c-amber);">your_client_id</span></div>'
+      + '<div class="line" style="background:var(--c-surface);padding:6px;font-size:0.72rem;margin:4px 0;">GMAIL_OAUTH_CLIENT_SECRET=<span style="color:var(--c-amber);">your_secret</span></div>'
+      + '<div class="line" style="color:var(--c-text-secondary);font-size:0.75rem;margin:8px 0;">then <span class="highlight">redeploy</span> the app</div>'
+      + '<div class="line" style="margin-top:10px;">'
+      + '<button class="btn-primary" onclick="closeWizard(\'gmail\')">done ✓</button>'
+      + '</div>';
+  }
+
+  window.gmailNextStep = function() {
+    var body = document.getElementById('gmailWizardBody');
+    if (!body) return;
+    var html = body.innerHTML;
+    if (html.indexOf('step 1/3') > -1) {
+      body.innerHTML = gmailStep1();
+    } else if (html.indexOf('step 2/3') > -1) {
+      body.innerHTML = gmailStep2();
+    }
+  };
+
+  // ── WhatsApp Cloud API wizard ──
+  function whatsappStep0() {
+    var baseUrl = window.location.origin;
+    return '<div class="line"><span class="prompt">WhatsApp Cloud API — connect</span></div>'
+      + '<div class="line" style="color:var(--c-text-secondary);font-size:0.75rem;margin:8px 0;">You need a Meta Developer account and a WhatsApp Business profile.</div>'
+      + '<div class="line" style="color:var(--c-text-secondary);font-size:0.75rem;margin:4px 0;">1. Go to <span class="highlight">https://developers.facebook.com</span> → Create App → WhatsApp</div>'
+      + '<div class="line" style="color:var(--c-text-secondary);font-size:0.75rem;margin:4px 0;">2. Copy your <span class="highlight">Phone Number ID</span> and a <span class="highlight">Permanent Access Token</span></div>'
+      + '<div class="line" style="color:var(--c-text-secondary);font-size:0.75rem;margin:4px 0;">3. Set webhook URL: <span class="highlight" style="user-select:all;">' + baseUrl + '/api/sources/whatsapp/webhook</span></div>'
+      + '<div class="line" style="color:var(--c-text-secondary);font-size:0.75rem;margin:4px 0;">4. Set Verify Token to any secret string you choose</div>'
+      + '<div class="line" style="margin-top:12px;display:flex;flex-direction:column;gap:8px;">'
+      + '<input id="waAccessToken" type="password" placeholder="Access Token" style="padding:8px;border-radius:6px;border:1px solid var(--c-border);background:var(--c-surface);color:var(--c-text);font-size:0.8rem;">'
+      + '<input id="waPhoneNumberId" type="text" placeholder="Phone Number ID" style="padding:8px;border-radius:6px;border:1px solid var(--c-border);background:var(--c-surface);color:var(--c-text);font-size:0.8rem;">'
+      + '<input id="waVerifyToken" type="text" placeholder="Verify Token (secret string)" style="padding:8px;border-radius:6px;border:1px solid var(--c-border);background:var(--c-surface);color:var(--c-text);font-size:0.8rem;">'
+      + '</div>'
+      + '<div class="line" style="margin-top:10px;display:flex;gap:8px;">'
+      + '<button class="btn-primary" onclick="whatsappConnect()" style="flex:1;">connect</button>'
+      + '<button class="btn-secondary" onclick="closeWizard(\'whatsapp\')">cancel</button>'
+      + '</div>';
+  }
+
+  window.whatsappConnect = async function() {
+    var token = document.getElementById('waAccessToken').value;
+    var phoneId = document.getElementById('waPhoneNumberId').value;
+    var verifyToken = document.getElementById('waVerifyToken').value;
+    if (!token || !phoneId || !verifyToken) {
+      alert('Fill in all three fields');
+      return;
+    }
+    try {
+      var resp = await fetch('/api/sources/whatsapp/connect', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + localStorage.getItem('vigil_token')},
+        body: JSON.stringify({access_token: token, phone_number_id: phoneId, verify_token: verifyToken}),
+      });
+      var data = await resp.json();
+      if (data.connected) {
+        closeWizard('whatsapp');
+        updateSourceStatus('whatsapp', true, 'connected');
+      } else {
+        alert('Connection failed: ' + JSON.stringify(data));
+      }
+    } catch (e) {
+      alert('Error: ' + e.message);
+    }
+  };
+
+  window.whatsappDisconnect = async function() {
+    try {
+      var resp = await fetch('/api/sources/whatsapp/disconnect', {
+        method: 'POST',
+        headers: {'Authorization': 'Bearer ' + localStorage.getItem('vigil_token')},
+      });
+      var data = await resp.json();
+      if (!data.connected) {
+        updateSourceStatus('whatsapp', false, 'not connected');
+      }
+    } catch (e) {
+      alert('Error: ' + e.message);
+    }
+  };
+
+  // ── Telegram terminal-style wizard ──
+  var TG_WIZARD_STEP = 0;
+
+  window.connectTelegram = function() {
+    var btn = document.getElementById('telegramBtn');
+    if (btn && btn.className === 'btn-primary source-btn') {
+      showTelegramWizardSync();
+      return;
+    }
+    showTelegramWizard();
+  };
+
+  function showTelegramWizardSync() {
+    var panel = document.getElementById('telegramWizardPanel');
+    if (!panel) {
+      panel = document.createElement('div');
+      panel.id = 'telegramWizardPanel';
+      panel.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;z-index:99999;background:rgba(0,0,0,0.85);display:flex;align-items:center;justify-content:center;';
+      panel.addEventListener('click', function(e) { if (e.target === panel) closeTelegramWizard(); });
+      document.body.appendChild(panel);
+    }
+    var btn = document.getElementById('telegramBtn');
+    var username = '';
+    var status = document.getElementById('telegramStatus');
+    if (status) username = status.textContent.replace('connected — @', '');
+    panel.innerHTML = '<div class="terminal-block" style="max-width:520px;width:90%;max-height:80vh;overflow-y:auto;margin:0;animation:fadeIn 0.2s;">'
+      + '<div class="line" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">'
+      + '<span><span class="highlight">// telegram — already connected</span></span>'
+      + '<span onclick="closeTelegramWizard()" style="cursor:pointer;color:var(--c-text-secondary);font-size:1.1rem;">✕</span>'
+      + '</div>'
+      + '<div id="tgWizardBody">'
+      + wizardStep1(username || 'bot')
+      + '</div>'
+      + '<div id="tgWizardLog" style="margin-top:8px;font-size:0.7rem;color:var(--c-text-secondary);"></div>'
+      + '</div>';
+    panel.style.display = 'flex';
+  }
+
+  function showTelegramWizard() {
+    TG_WIZARD_STEP = 0;
+    var panel = document.getElementById('telegramWizardPanel');
+    if (!panel) {
+      panel = document.createElement('div');
+      panel.id = 'telegramWizardPanel';
+      panel.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;z-index:99999;background:rgba(0,0,0,0.85);display:flex;align-items:center;justify-content:center;';
+      panel.addEventListener('click', function(e) { if (e.target === panel) closeTelegramWizard(); });
+      document.body.appendChild(panel);
+    }
+    panel.innerHTML = '<div class="terminal-block" style="max-width:520px;width:90%;max-height:80vh;overflow-y:auto;margin:0;animation:fadeIn 0.2s;">'
+      + '<div class="line" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">'
+      + '<span><span class="highlight">// telegram bot wizard</span></span>'
+      + '<span onclick="closeTelegramWizard()" style="cursor:pointer;color:var(--c-text-secondary);font-size:1.1rem;">✕</span>'
+      + '</div>'
+      + '<div id="tgWizardBody">'
+      + wizardStep0()
+      + '</div>'
+      + '<div id="tgWizardLog" style="margin-top:8px;font-size:0.7rem;color:var(--c-text-secondary);"></div>'
+      + '</div>';
+    panel.style.display = 'flex';
+  }
+
+  function wizardStep0() {
+    return '<div class="line"><span class="prompt">step 1/3 — create a bot</span></div>'
+      + '<div class="line" style="color:var(--c-text-secondary);font-size:0.75rem;margin:8px 0;">open Telegram, message <span class="highlight">@BotFather</span>, send:</div>'
+      + '<div class="line" style="background:var(--c-surface);padding:8px;font-size:0.75rem;margin:4px 0;">/newbot</div>'
+      + '<div class="line" style="color:var(--c-text-secondary);font-size:0.75rem;margin:8px 0;">follow the prompts, then copy the HTTP API token.</div>'
+      + '<div class="line" style="margin-top:12px;"><span class="prompt">paste your bot token below:</span></div>'
+      + '<div class="line" style="margin:6px 0;"><input type="text" id="tgWizardToken" placeholder="123456:ABCdefGHIjklmNOPqrstUVwxyz" style="width:100%;padding:10px 12px;background:var(--c-surface-2);border:1px solid var(--c-border);color:var(--c-text);font-family:var(--ff-mono);font-size:0.8rem;"></input></div>'
+      + '<div class="line" style="margin-top:10px;display:flex;gap:8px;">'
+      + '<button class="btn-primary" onclick="wizardConnect()" style="flex:1;">connect →</button>'
+      + '<button class="btn-secondary" onclick="closeTelegramWizard()">cancel</button>'
+      + '</div>';
+  }
+
+  function wizardStep1(username) {
+    return '<div class="line"><span class="prompt">step 2/3 — add bot to group</span></div>'
+      + '<div class="line" style="color:var(--c-text-secondary);font-size:0.75rem;margin:8px 0;">'
+      + 'bot <span class="highlight">@' + escapeHtml(username) + '</span> connected ✓</div>'
+      + '<div class="line" style="color:var(--c-text-secondary);font-size:0.75rem;margin:8px 0;">'
+      + 'open any Telegram group → add members → search <span class="highlight">@' + escapeHtml(username) + '</span></div>'
+      + '<div class="line" style="margin-top:10px;display:flex;gap:8px;">'
+      + '<button class="btn-primary" onclick="wizardSync()" style="flex:1;">sync groups →</button>'
+      + '<button class="btn-secondary" onclick="closeTelegramWizard()">close</button>'
+      + '</div>';
+  }
+
+  function wizardStep2(groups) {
+    var listHtml = '';
+    if (groups && groups.length) {
+      groups.forEach(function(g){
+        listHtml += '<div class="line" style="padding:4px 0;font-size:0.75rem;">⬡ ' + escapeHtml(g.name) + ' <span style="color:var(--c-text-secondary);">[' + g.external_id + ']</span></div>';
+      });
+    } else {
+      listHtml = '<div class="line" style="color:var(--c-amber);font-size:0.75rem;">no groups yet. add the bot and click sync again.</div>';
+    }
+    return '<div class="line"><span class="prompt">step 3/3 — monitoring active</span></div>'
+      + '<div class="line" style="color:var(--c-accent);font-size:0.8rem;margin:8px 0;">✓ telegram connected</div>'
+      + '<div class="line" style="color:var(--c-text-secondary);font-size:0.75rem;">detected groups:</div>'
+      + '<div style="margin:6px 0;max-height:160px;overflow-y:auto;">' + listHtml + '</div>'
+      + '<div class="line" style="margin-top:10px;display:flex;gap:8px;">'
+      + '<button class="btn-secondary" onclick="wizardSync()" style="flex:1;">resync</button>'
+      + '<button class="btn-primary" onclick="closeTelegramWizard()">done</button>'
+      + '</div>';
+  }
+
+  function tgWizardLog(msg) {
+    var log = document.getElementById('tgWizardLog');
+    if (log) log.innerHTML = '<span style="color:var(--c-text-secondary);">> ' + escapeHtml(msg) + '</span>';
+  }
+
+  window.wizardConnect = function() {
+    var tokenInput = document.getElementById('tgWizardToken');
+    var token = tokenInput ? tokenInput.value.trim() : '';
+    if (!token) return;
+    tgWizardLog('connecting...');
+    fetch(API + '/api/sources/telegram/connect-user', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + TOKEN},
+      body: JSON.stringify({token: token})
+    })
+    .then(function(r){
+      if (!r.ok) throw Error('Invalid token');
+      return r.json();
+    })
+    .then(function(data){
+      var body = document.getElementById('tgWizardBody');
+      body.innerHTML = wizardStep1(data.bot_username);
+      tgWizardLog('connected as @' + data.bot_username);
+      updateTelegramUI('connected', data.bot_username);
+      setTimeout(wizardSync, 500);
+    })
+    .catch(function(e){
+      tgWizardLog('error: ' + e.message);
+    });
+  };
+
+  window.wizardSync = function() {
+    tgWizardLog('syncing groups...');
+    var trySync = function(url) {
+      return fetch(url, {method:'POST', headers: authHeaders()}).then(function(r){ return r.json(); });
+    };
+    trySync(API + '/api/sources/telegram/sync-groups-user')
+      .then(function(d){
+        if (d.ok) {
+          return fetch(API + '/api/sources/telegram/groups', {headers: authHeaders()});
+        }
+        return trySync(API + '/api/sources/telegram/sync-groups').then(function(d2){
+          if (d2.ok) {
+            return fetch(API + '/api/sources/telegram/groups', {headers: authHeaders()});
+          }
+          throw Error(d2.error || 'sync failed');
+        });
+      })
+      .then(function(r){ return r.json(); })
+      .then(function(groups){
+        var body = document.getElementById('tgWizardBody');
+        body.innerHTML = wizardStep2(groups);
+        tgWizardLog('synced ' + (groups ? groups.length : 0) + ' groups');
+      })
+      .catch(function(e){
+        tgWizardLog('sync error: ' + e.message);
+      });
+  };
+
+  function updateTelegramUI(connected, username) {
+    var btn = document.getElementById('telegramBtn');
+    var status = document.getElementById('telegramStatus');
+    if (connected) {
+      btn.textContent = 'connected';
+      btn.className = 'btn-primary source-btn';
+      status.textContent = 'connected — @' + username;
+      status.style.color = 'var(--c-accent)';
+    } else {
+      btn.textContent = 'connect';
+      btn.className = 'btn-secondary source-btn';
+      status.textContent = 'not connected';
+      status.style.color = 'var(--c-text-secondary)';
+    }
+  }
+
+  window.closeTelegramWizard = function() {
+    var panel = document.getElementById('telegramWizardPanel');
+    if (panel) panel.style.display = 'none';
+  };
+
+  window.syncTelegramGroups = function() {
+    var btn = document.querySelector('#telegramGroupPanel .btn-secondary');
+    var orig = btn.textContent;
+    btn.textContent = 'syncing...';
+    btn.disabled = true;
+    fetch(API + '/api/sources/telegram/sync-groups', {method:'POST', headers: authHeaders()})
+      .then(function(r){ return r.json(); })
+      .then(function(d){
+        btn.textContent = d.ok ? 'synced +' + d.new_groups : 'error';
+        setTimeout(function(){ btn.textContent = 'sync'; btn.disabled = false; }, 2000);
+        loadTelegramGroups();
+      })
+      .catch(function(){ btn.textContent = 'sync'; btn.disabled = false; });
+  };
+
+  function loadTelegramGroups() {
+    fetch(API + '/api/sources/telegram/groups', {headers: authHeaders()})
+      .then(function(r){ return r.json(); })
+      .then(function(groups){
+        var panel = document.getElementById('telegramGroupPanel');
+        var list = document.getElementById('telegramGroupList');
+        panel.style.display = 'block';
+        if (!groups || groups.length === 0) {
+          list.innerHTML = '<div class="line" style="color:var(--c-text-secondary);">add the bot to a Telegram group — messages will appear here</div>';
+          return;
+        }
+        var html = '';
+        groups.forEach(function(g){
+          var replyBtn = g.reply_enabled ? '<span style="color:var(--c-accent);cursor:pointer;font-size:0.7rem;" onclick="toggleTelegramReply(' + g.id + ')">reply:on</span>' : '<span style="color:var(--c-text-secondary);cursor:pointer;font-size:0.7rem;" onclick="toggleTelegramReply(' + g.id + ')">reply:off</span>';
+          html += '<div class="line" style="display:flex;justify-content:space-between;padding:4px 0;"><span>⬡ ' + escapeHtml(g.name) + '</span><span style="display:flex;gap:8px;align-items:center;">' + replyBtn + '<span style="color:var(--c-text-secondary);font-size:0.7rem;">' + g.external_id + '</span></span></div>';
+        });
+        list.innerHTML = html;
+        fetchMessages();
+        loadPriorityGroups();
+      })
+      .catch(function(){});
+  }
+
+  window.toggleTelegramReply = function(groupId) {
+    fetch(API + '/api/sources/telegram/groups/' + groupId + '/reply-toggle', {
+      method: 'POST',
+      headers: {'Authorization': 'Bearer ' + localStorage.getItem('vigil_token')},
+    })
+    .then(function(r){ return r.json(); })
+    .then(function(data){
+      loadTelegramGroups();
+    })
+    .catch(function(){});
+  };
+
+  window.connectDiscord = function() {
+    showWizard('discord', 'discord bot setup', discordStep0());
+  };
+
+  // Discord wizard connect handler
+  window.discordWizardConnect = function() {
+    var tokenInput = document.getElementById('discordWizardToken');
+    var token = tokenInput ? tokenInput.value.trim() : '';
+    if (!token) return;
+    wizardLog('discord', 'connecting...');
+    fetch(API + '/api/sources/discord/connect', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + TOKEN},
+      body: JSON.stringify({token: token})
+    })
+    .then(function(r){
+      if (!r.ok) throw Error('Invalid token');
+      return r.json();
+    })
+    .then(function(data){
+      var body = document.getElementById('discordWizardBody');
+      if (body) body.innerHTML = discordStep1();
+      wizardLog('discord', 'connected');
+      document.getElementById('discordStatus').textContent = 'connected';
+      document.getElementById('discordStatus').style.color = 'var(--c-accent)';
+      var btn = document.getElementById('discordBtn');
+      if (btn) { btn.textContent = 'connected'; btn.className = 'btn-primary source-btn'; }
+    })
+    .catch(function(e){
+      wizardLog('discord', 'error: ' + e.message);
+    });
+  };
+
+  window.connectJina = function(platform) {
+    if (platform === 'twitter') {
+      showWizard('twitter', 'x / twitter setup', twitterStep0());
+    } else if (platform === 'facebook') {
+      showWizard('facebook', 'facebook setup', facebookStep0());
+    }
+  };
+
+  // Twitter wizard connect handler
+  window.twitterWizardConnect = function() {
+    var input = document.getElementById('twitterWizardHandle');
+    var handle = input ? input.value.trim() : '';
+    if (!handle) return;
+    var clean = handle.replace(/^@/, '');
+    wizardLog('twitter', 'adding ' + clean + '...');
+    fetch(API + '/api/sources/jina/connect', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + TOKEN},
+      body: JSON.stringify({platform: 'twitter', handle: clean})
+    })
+    .then(function(r){ return r.json(); })
+    .then(function(){
+      var body = document.getElementById('twitterWizardBody');
+      if (body) body.innerHTML = twitterStep1(clean);
+      wizardLog('twitter', 'watching @' + clean);
+      updateSourceUI('twitter', true, 'watching @' + clean);
+    })
+    .catch(function(e){
+      wizardLog('twitter', 'error: ' + e.message);
+    });
+  };
+
+  // Facebook wizard connect handler
+  window.facebookWizardConnect = function() {
+    var input = document.getElementById('facebookWizardHandle');
+    var handle = input ? input.value.trim() : '';
+    if (!handle) return;
+    wizardLog('facebook', 'adding ' + handle + '...');
+    fetch(API + '/api/sources/jina/connect', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + TOKEN},
+      body: JSON.stringify({platform: 'facebook', handle: handle})
+    })
+    .then(function(r){ return r.json(); })
+    .then(function(){
+      var body = document.getElementById('facebookWizardBody');
+      if (body) body.innerHTML = facebookStep1(handle);
+      wizardLog('facebook', 'watching ' + handle);
+      updateSourceUI('facebook', true, 'watching ' + handle);
+    })
+    .catch(function(e){
+      wizardLog('facebook', 'error: ' + e.message);
+    });
+  };
+
+  window.connectGmail = function() {
+    showWizard('gmail', 'gmail setup', gmailStep0());
+  };
+
+  // ── Messages ──
+  function fetchMessages(query) {
+    var url = API + '/api/messages?limit=20';
+    if (query) url += '&' + query;
+    var list = document.getElementById('msgList');
+    list.innerHTML = '<div class="msg-row header"><span>source</span><span>sender</span><span>message</span><span>score</span></div>\n<div class="msg-row" style="color:var(--c-text-secondary);"><span colspan="4">loading...</span></div>';
+    fetch(url, {headers: authHeaders()})
+      .then(function(r){ if (!r.ok) throw Error(r.status); return r.json(); })
+      .then(function(data){
+        if (!Array.isArray(data) || data.length === 0) {
+          list.innerHTML = '<div class="msg-row header"><span>source</span><span>sender</span><span>message</span><span>score</span></div>\n<div class="msg-row" style="color:var(--c-text-secondary);font-style:italic;"><span colspan="4">— no messages yet. connect sources —</span></div>';
+          return;
+        }
+        var html = '<div class="msg-row header"><span>source</span><span>sender</span><span>message</span><span>score</span></div>';
+        for (var i = 0; i < data.length; i++) {
+          var m = data[i];
+          var score = m.importance_score || 0;
+          var cls = 'score ' + (score >= 8 ? 'high' : score >= 5 ? 'medium' : 'low');
+          html += '<div class="msg-row"><span class="source">' + (m.source || '') + '</span><span class="sender">' + escapeHtml(m.sender || '') + '</span><span class="text">' + escapeHtml(m.text || '') + '</span><span class="' + cls + '">' + score + '</span></div>';
+        }
+        list.innerHTML = html;
+      })
+      .catch(function(e){
+        list.innerHTML = '<div class="msg-row header"><span>source</span><span>sender</span><span>message</span><span>score</span></div>\n<div class="msg-row" style="color:var(--c-error);"><span colspan="4">error: ' + e.message + '</span></div>';
+      });
+  }
+
+  window.queryMessages = function() {
+    var q = document.getElementById('queryInput').value.trim().toLowerCase();
+    var params = '';
+    if (q.startsWith('source:')) params = 'source=' + encodeURIComponent(q.split(':')[1].trim());
+    else if (q.startsWith('sender:')) params = 'group_name=' + encodeURIComponent(q.split(':')[1].trim());
+    else if (q) params = 'source=' + encodeURIComponent(q);
+    fetchMessages(params);
+  };
+
+  function escapeHtml(s) {
+    var d = document.createElement('div');
+    d.appendChild(document.createTextNode(s));
+    return d.innerHTML;
+  }
+
+  // ── AI Voice ──
+  window.toggleChat = function() {
+    var panel = document.getElementById('chatPanel');
+    var shown = panel.style.display === 'flex';
+    panel.style.display = shown ? 'none' : 'flex';
+    var btn = document.getElementById('chatToggle');
+    btn.className = shown ? '' : 'listening';
+    if (!shown) {
+      var el = document.getElementById('voiceReplyToggle');
+      if (el) el.className = 'voice-toggle active';
+      VOICE_REPLY_ENABLED = true;
+      var hint = TOKEN ? 'tap 🎤 and speak a command' : 'no login needed. tap 🎤 to search the web';
+      showTyping('listening', hint);
+    }
+  };
+
+  var VOICE_REPLY_ENABLED = false;
+
+  window.toggleVoiceReply = function() {
+    VOICE_REPLY_ENABLED = !VOICE_REPLY_ENABLED;
+    var el = document.getElementById('voiceReplyToggle');
+    el.className = 'voice-toggle' + (VOICE_REPLY_ENABLED ? ' active' : '');
+    var st = document.getElementById('voiceStatus');
+    if (VOICE_REPLY_ENABLED) {
+      st.textContent = 'voice replies on — AI will speak';
+      setTimeout(function(){ if (st.textContent === 'voice replies on — AI will speak') st.textContent = ''; }, 3000);
+    }
+  };
+
+  // auto-start voice replies on first chat open
+  window.toggleChat_orig = window.toggleChat;
+  window.toggleChat = function() {
+    window.toggleChat_orig();
+    if (!VOICE_REPLY_ENABLED && window.speechSynthesis) {
+      VOICE_REPLY_ENABLED = true;
+      var el = document.getElementById('voiceReplyToggle');
+      if (el) el.className = 'voice-toggle active';
+    }
+  };
+
+  var AUTO_READ_ALERTS = true;
+
+  function toggleAutoRead() {
+    AUTO_READ_ALERTS = !AUTO_READ_ALERTS;
+    var btn = document.getElementById('autoReadToggle');
+    if (btn) {
+      btn.textContent = AUTO_READ_ALERTS ? '🔊 auto-read on' : '🔇 auto-read off';
+      btn.className = AUTO_READ_ALERTS ? 'btn-primary source-btn' : 'btn-secondary source-btn';
+    }
+  }
+
+  function speakAlert(data) {
+    if (!AUTO_READ_ALERTS) return;
+    var text = (data.sender || 'Someone') + ' from ' + (data.group_name || data.source || 'unknown') + ': ' + (data.text || '');
+    if (!text) return;
+    text = text.substring(0, 300);
+    _speaking = true;
+    setWaveform('speaking');
+    var done = function(){ _speaking = false; setWaveform('idle'); };
+    fetch(API + '/api/tts?text=' + encodeURIComponent(text), {cache:'no-store'})
+      .then(function(r){ if(!r.ok)throw Error(r.status); return r.blob(); })
+      .then(function(blob){
+        var url = URL.createObjectURL(blob);
+        var audio = new Audio(url);
+        audio.onended = function(){ URL.revokeObjectURL(url); done(); };
+        audio.onerror = function(){ done(); };
+        audio.play().catch(function(){ done(); });
+      })
+      .catch(function(){
+        if(window.speechSynthesis){
+          var u = new SpeechSynthesisUtterance(text);
+          u.rate = 0.9;
+          u.onend = done;
+          u.onerror = done;
+          window.speechSynthesis.speak(u);
+        } else { done(); }
+      });
+  }
+
+  function speakResponse(text) {
+    if (!VOICE_REPLY_ENABLED || !text) return;
+    _speaking = true;
+    setWaveform('speaking');
+    var done = function(){ _speaking = false; setWaveform('idle'); };
+    fetch(API + '/api/tts?text=' + encodeURIComponent(text.substring(0, 500)), {cache:'no-store'})
+      .then(function(r){ if(!r.ok)throw Error(r.status); return r.blob(); })
+      .then(function(blob){
+        var url = URL.createObjectURL(blob);
+        var audio = new Audio(url);
+        audio.onended = function(){ URL.revokeObjectURL(url); done(); };
+        audio.onerror = function(){ done(); };
+        audio.play().catch(function(){ done(); });
+      })
+      .catch(function(){
+        if(window.speechSynthesis){
+          var u = new SpeechSynthesisUtterance(text.substring(0, 200));
+          u.rate = 0.9;
+          u.onend = done;
+          u.onerror = done;
+          window.speechSynthesis.speak(u);
+        } else { done(); }
+      });
+  }
+
+  window.sendChat = function(text) {
+    var input = document.getElementById('chatInput');
+    var msg = text || (input ? input.value.trim() : '');
+    if (!msg) return;
+    if (input) input.value = '';
+    var log = document.getElementById('voiceAssistantLog');
+    log.innerHTML += '<div class="msg user"><span>' + escapeHtml(msg) + '</span></div>';
+    log.scrollTop = log.scrollHeight;
+    setWaveform('processing');
+    document.getElementById('voiceStatusBig').textContent = 'thinking...';
+
+    if (TOKEN) {
+      log.innerHTML += '<div class="msg bot"><span style="color:var(--c-text-secondary);">thinking...</span></div>';
+      log.scrollTop = log.scrollHeight;
+      fetch(API + '/api/chat', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + TOKEN},
+        body: JSON.stringify({message: msg})
+      })
+      .then(function(r){
+        if (!r.ok) return r.json().then(function(e){ throw Error(e.detail || e.response || 'request failed'); });
+        return r.json();
+      })
+      .then(function(data){
+        var botMsg = log.querySelector('.msg.bot:last-child');
+        var response = data.response || 'no response';
+        if (botMsg) botMsg.innerHTML = '<span>' + escapeHtml(response) + '</span>';
+        log.scrollTop = log.scrollHeight;
+        document.getElementById('voiceStatusBig').textContent = '';
+        speakResponse(response);
+      })
+      .catch(function(err){
+        var botMsg = log.querySelector('.msg.bot:last-child');
+        var msg = (err && err.message) || 'connection failed';
+        if (botMsg) botMsg.innerHTML = '<span style="color:var(--c-error);">error — ' + escapeHtml(msg) + '</span>';
+        document.getElementById('voiceStatusBig').textContent = 'error';
+        setWaveform('idle');
+      });
+    } else {
+      fetch(API + '/api/public/search?query=' + encodeURIComponent(msg))
+      .then(function(r){ return r.json(); })
+      .then(function(data){
+        var results = data.results || [];
+        if (results.length === 0) {
+          log.innerHTML += '<div class="msg bot"><span>no results found.</span></div>';
+        } else {
+          var html = '<div class="msg bot"><span><b>search results:</b></span>';
+          results.forEach(function(r){
+            html += '<div style="margin:4px 0;line-height:1.3;">';
+            html += '<span>' + escapeHtml(r.title) + '</span>';
+            if (r.url) html += ' <span style="font-size:0.65rem;color:var(--c-accent);">→ ' + escapeHtml(r.url) + '</span>';
+            if (r.snippet) html += '<br><span style="font-size:0.65rem;color:var(--c-text-secondary);">' + escapeHtml(r.snippet) + '</span>';
+            html += '</div>';
+          });
+          html += '</div>';
+          log.innerHTML += html;
+        }
+        log.scrollTop = log.scrollHeight;
+        document.getElementById('voiceStatusBig').textContent = '';
+        setWaveform('idle');
+      })
+      .catch(function(){
+        log.innerHTML += '<div class="msg bot"><span style="color:var(--c-error);">search failed</span></div>';
+        document.getElementById('voiceStatusBig').textContent = 'error';
+        setWaveform('idle');
+      });
+    }
+  };
+
+  // ── Voice Input (Speech-to-Text) ──
+  var speechRecognition = null;
+  var isListening = false;
+  var _speaking = false;
+
+  function showTyping(msg, status) {
+    var log = document.getElementById('voiceAssistantLog');
+    if (msg) log.innerHTML += '<div class="msg bot"><span>' + msg + '</span></div>';
+    log.scrollTop = log.scrollHeight;
+    if (status) document.getElementById('voiceStatusBig').textContent = status;
+  }
+
+  function setWaveform(state) {
+    var wf = document.getElementById('waveformBig');
+    if (wf) wf.className = state === 'idle' ? 'idle' : state;
+    var btn = document.getElementById('bigMicBtn');
+    var toggle = document.getElementById('chatToggle');
+    if (state === 'listening') {
+      if (btn) { btn.className = 'listening'; btn.textContent = '⏹'; }
+      toggle.className = 'listening';
+    } else if (state === 'speaking' || state === 'processing') {
+      if (btn) { btn.className = 'speaking'; btn.textContent = '🔊'; }
+      toggle.className = '';
+    } else {
+      if (btn) { btn.className = ''; btn.textContent = '🎤'; }
+      toggle.className = '';
+    }
+  }
+
+  function checkVoiceSupport() {
+    var status = document.getElementById('voiceStatus');
+    var mic = document.getElementById('micBtn');
+    var hasSR = !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+    var hasSS = !!window.speechSynthesis;
+    if (!hasSR && !hasSS) {
+      mic.style.display = 'none';
+      status.textContent = 'voice not supported';
+      return;
+    }
+    if (!hasSR) {
+      mic.title = 'speech-to-text unavailable (use Chrome)';
+      status.textContent = 'speech-to-text needs Chrome';
+      return;
+    }
+    if (location.protocol !== 'https:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
+      status.textContent = 'microphone needs HTTPS';
+    }
+  }
+
+  window.toggleVoiceInput = function() {
+    var SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      document.getElementById('voiceStatusBig').textContent = 'speech not supported — use Chrome';
+      return;
+    }
+    if (isListening) {
+      if (speechRecognition) speechRecognition.stop();
+      isListening = false;
+      if (voiceTimeout) clearTimeout(voiceTimeout);
+      voiceTimeout = null;
+      setWaveform('processing');
+      document.getElementById('voiceStatusBig').textContent = 'processing...';
+      var finalText = document.getElementById('voiceTranscript').textContent.replace(/^✎ /, '');
+      if (finalText) {
+        document.getElementById('voiceTranscript').textContent = '';
+        sendChat(finalText);
+      } else {
+        setWaveform('idle');
+        document.getElementById('voiceStatusBig').textContent = 'tap 🎤 and speak';
+      }
+      return;
+    }
+    speechRecognition = new SpeechRecognition();
+    speechRecognition.continuous = true;
+    speechRecognition.interimResults = true;
+    speechRecognition.lang = 'en-US';
+    isListening = true;
+    setWaveform('listening');
+    document.getElementById('voiceStatusBig').textContent = 'listening...';
+    document.getElementById('voiceTranscript').textContent = '';
+    var voiceTimeout = null;
+    speechRecognition.onresult = function(event) {
+      if (_speaking) return;
+      var transcript = '';
+      for (var i = event.resultIndex; i < event.results.length; i++) {
+        var r = event.results[i];
+        if (r.isFinal) transcript += r[0].transcript;
+      }
+      if (transcript) {
+        var current = document.getElementById('voiceTranscript').textContent.replace(/^✎ /, '');
+        document.getElementById('voiceTranscript').textContent = '✎ ' + (current + ' ' + transcript).trim();
+      }
+      if (voiceTimeout) clearTimeout(voiceTimeout);
+      voiceTimeout = setTimeout(function() {
+        if (isListening && !_speaking) {
+          var autoText = document.getElementById('voiceTranscript').textContent.replace(/^✎ /, '');
+          if (autoText && autoText.length > 3) {
+            if (speechRecognition) speechRecognition.stop();
+            isListening = false;
+            voiceTimeout = null;
+            setWaveform('processing');
+            document.getElementById('voiceStatusBig').textContent = 'processing...';
+            var t = autoText;
+            document.getElementById('voiceTranscript').textContent = '';
+            sendChat(t);
+          }
+        }
+      }, 1500);
+    };
+    speechRecognition.onend = function() {
+      if (!isListening) return;
+      isListening = false;
+      if (voiceTimeout) clearTimeout(voiceTimeout);
+      voiceTimeout = null;
+      if (_speaking) {
+        setWaveform('speaking');
+        return;
+      }
+      setWaveform('processing');
+      document.getElementById('voiceStatusBig').textContent = 'processing...';
+      var finalText = document.getElementById('voiceTranscript').textContent.replace(/^✎ /, '');
+      if (finalText) {
+        document.getElementById('voiceTranscript').textContent = '';
+        sendChat(finalText);
+      } else {
+        setWaveform('idle');
+        document.getElementById('voiceStatusBig').textContent = 'tap 🎤 and speak';
+      }
+    };
+    speechRecognition.onerror = function(e) {
+      if (voiceTimeout) clearTimeout(voiceTimeout);
+      voiceTimeout = null;
+      isListening = false;
+      setWaveform('idle');
+      var msg = e.error;
+      if (msg === 'not-allowed') msg = 'microphone blocked by browser. needs HTTPS.';
+      else if (msg === 'aborted') msg = '';
+      document.getElementById('voiceStatusBig').textContent = msg;
+      document.getElementById('voiceTranscript').textContent = '';
+    };
+    speechRecognition.start();
+  };
+
+  function timeAgo(isoStr) {
+    if (!isoStr) return '';
+    var diff = Date.now() - new Date(isoStr).getTime();
+    var sec = Math.floor(diff / 1000);
+    if (sec < 60) return sec + 's ago';
+    var min = Math.floor(sec / 60);
+    if (min < 60) return min + 'm ago';
+    var hr = Math.floor(min / 60);
+    if (hr < 24) return hr + 'h ago';
+    return Math.floor(hr / 24) + 'd ago';
+  }
+
+  // ── WebSocket ──
+  function connectWs() {
+    disconnectWs();
+    try {
+      WS = new WebSocket((window.location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + window.location.host + '/ws');
+      WS.onmessage = function(ev) {
+        try {
+          var data = JSON.parse(ev.data);
+          if (data.type === 'alert' || data.type === 'priority_alert') {
+            fetchMessages();
+            speakAlert(data);
+          }
+          if (data.type === 'target_alert') { addTargetAlert(data); fetchMessages(); }
+        } catch(e) {}
+      };
+      WS.onclose = function() { if (TOKEN) wsReconnectTimer = setTimeout(connectWs, 5000); };
+      WS.onerror = function() { if (WS) WS.close(); };
+    } catch(e) {}
+  }
+
+  function disconnectWs() {
+    if (wsReconnectTimer) { clearTimeout(wsReconnectTimer); wsReconnectTimer = null; }
+    if (WS) { try { WS.close(); } catch(e) {} WS = null; }
+  }
+
+  // ── Voice selector ──
+  var VOICES_DATA = null;
+
+  function loadVoices() {
+    fetch(API + '/api/tts/voices', {headers: authHeaders()})
+      .then(function(r){ return r.json(); })
+      .then(function(data){
+        if (!data || !data.voices) return;
+        VOICES_DATA = data;
+        document.getElementById('currentVoiceLabel').textContent = data.current || 'en-US-JennyNeural';
+        var grouped = data.grouped || {};
+        var regionSelect = document.getElementById('voiceRegionSelect');
+        var regions = Object.keys(grouped).sort();
+        var html = '<option value="">— select region —</option>';
+        regions.forEach(function(locale){
+          var label = locale;
+          var parts = locale.split('-');
+          if (parts.length > 1) label = parts[1] + ' (' + parts[0] + ')';
+          var voices = grouped[locale];
+          var count = voices ? voices.length : 0;
+          html += '<option value="' + locale + '">' + label + ' (' + count + ' voices)</option>';
+        });
+        regionSelect.innerHTML = html;
+        var current = data.current || '';
+        if (current) {
+          var currLocale = current.split('-').slice(0,2).join('-');
+          regionSelect.value = currLocale;
+          updateVoiceList(currLocale, current);
+        }
+      })
+      .catch(function(){});
+  }
+
+  window.updateVoiceList = function(preferredLocale, preferredVoice) {
+    var locale = preferredLocale || document.getElementById('voiceRegionSelect').value;
+    if (!locale || !VOICES_DATA || !VOICES_DATA.grouped) return;
+    var voices = VOICES_DATA.grouped[locale] || [];
+    var voiceSelect = document.getElementById('voiceSelect');
+    if (voices.length === 0) {
+      voiceSelect.innerHTML = '<option value="">— no voices for this region —</option>';
+      return;
+    }
+    var male = voices.filter(function(v){ return v.gender === 'Male'; });
+    var female = voices.filter(function(v){ return v.gender === 'Female'; });
+    var html = '';
+    if (male.length) {
+      html += '<option disabled style="color:var(--c-text-secondary);">── male ──</option>';
+      male.forEach(function(v){
+        var sel = v.name === (preferredVoice || VOICES_DATA.current) ? ' selected' : '';
+        html += '<option value="' + v.name + '"' + sel + '>' + v.name + '</option>';
+      });
+    }
+    if (female.length) {
+      if (male.length) html += '<option disabled style="color:var(--c-text-secondary);">── female ──</option>';
+      female.forEach(function(v){
+        var sel = v.name === (preferredVoice || VOICES_DATA.current) ? ' selected' : '';
+        html += '<option value="' + v.name + '"' + sel + '>' + v.name + '</option>';
+      });
+    }
+    voiceSelect.innerHTML = html;
+    if (!preferredLocale) changeVoice();
+  };
+
+  window.changeVoice = function() {
+    var voice = document.getElementById('voiceSelect').value;
+    if (!voice) return;
+    fetch(API + '/api/tts/voice', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + TOKEN},
+      body: JSON.stringify({voice: voice})
+    })
+    .then(function(r){ return r.json(); })
+    .then(function(data){
+      if (data.ok) {
+        document.getElementById('currentVoiceLabel').textContent = data.voice;
+      }
+    })
+    .catch(function(){});
+  };
+
+  // ── Alert Settings ──
+  function loadSettings() {
+    fetch(API + '/api/config', {headers: authHeaders()})
+      .then(function(r){ return r.json(); })
+      .then(function(data){
+        var th = data.importance_threshold || 6;
+        document.getElementById('thresholdSlider').value = th;
+        document.getElementById('thresholdVal').textContent = th;
+        document.getElementById('thresholdLabel').textContent = th;
+        loadRules();
+        loadPriorityGroups();
+      })
+      .catch(function(){});
+  }
+
+  window.updateThreshold = function(val) {
+    fetch(API + '/api/config/threshold', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + TOKEN},
+      body: JSON.stringify({importance_threshold: parseInt(val)})
+    })
+    .then(function(r){ return r.json(); })
+    .then(function(data){
+      document.getElementById('thresholdLabel').textContent = data.importance_threshold;
+    })
+    .catch(function(){});
+  };
+
+  function loadRules() {
+    fetch(API + '/api/config/rules', {headers: authHeaders()})
+      .then(function(r){ return r.json(); })
+      .then(function(data){
+        var rules = data.rules || [];
+        document.getElementById('rulesCount').textContent = rules.length;
+        var keywordHtml = '';
+        var senderHtml = '';
+        rules.forEach(function(r){
+          var item = '<div class="line" style="display:flex;justify-content:space-between;align-items:center;padding:4px 8px;margin:2px 0;background:var(--c-surface-2);font-size:0.7rem;">'
+            + '<span>' + (r.rule_type === 'keyword' ? '🔑 ' : '👤 ') + escapeHtml(r.value) + '</span>'
+            + '<button style="padding:2px 6px;font-size:0.6rem;background:transparent;border:1px solid var(--c-border);color:var(--c-text-secondary);cursor:pointer;" onclick="deleteRule(' + r.id + ')">✕</button>'
+            + '</div>';
+          if (r.rule_type === 'keyword') keywordHtml += item;
+          else senderHtml += item;
+        });
+        document.getElementById('keywordRulesList').innerHTML = keywordHtml || '<div class="line" style="font-size:0.7rem;color:var(--c-text-secondary);">no keyword rules</div>';
+        document.getElementById('senderRulesList').innerHTML = senderHtml || '<div class="line" style="font-size:0.7rem;color:var(--c-text-secondary);">no sender rules</div>';
+      })
+      .catch(function(){});
+  }
+
+  window.addKeywordRule = function() {
+    var val = document.getElementById('keywordInput').value.trim();
+    if (!val) return;
+    fetch(API + '/api/config/rules', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + TOKEN},
+      body: JSON.stringify({rule_type: 'keyword', value: val, group_id: 0, priority: 2})
+    })
+    .then(function(r){ return r.json(); })
+    .then(function(){
+      document.getElementById('keywordInput').value = '';
+      loadRules();
+    })
+    .catch(function(){});
+  };
+
+  window.addSenderRule = function() {
+    var val = document.getElementById('senderInput').value.trim();
+    if (!val) return;
+    fetch(API + '/api/config/rules', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + TOKEN},
+      body: JSON.stringify({rule_type: 'sender', value: val, group_id: 0, priority: 3})
+    })
+    .then(function(r){ return r.json(); })
+    .then(function(){
+      document.getElementById('senderInput').value = '';
+      loadRules();
+    })
+    .catch(function(){});
+  };
+
+  window.deleteRule = function(id) {
+    fetch(API + '/api/config/rules/' + id, {
+      method: 'DELETE',
+      headers: {'Authorization': 'Bearer ' + TOKEN}
+    })
+    .then(function(r){ return r.json(); })
+    .then(function(){ loadRules(); })
+    .catch(function(){});
+  };
+
+  function loadPriorityGroups() {
+    fetch(API + '/api/config/groups', {headers: authHeaders()})
+      .then(function(r){ return r.json(); })
+      .then(function(data){
+        var groups = data.groups || [];
+        var priority = groups.filter(function(g){ return g.is_priority; });
+        document.getElementById('priorityCount').textContent = priority.length;
+        var html = '';
+        groups.forEach(function(g){
+          html += '<div class="line" style="display:flex;justify-content:space-between;align-items:center;padding:4px 8px;margin:2px 0;background:var(--c-surface-2);font-size:0.7rem;">'
+            + '<span>' + escapeHtml(g.source) + '/' + escapeHtml(g.name) + '</span>'
+            + '<label style="display:flex;align-items:center;gap:6px;cursor:pointer;">'
+            + '<input type="checkbox" ' + (g.is_priority ? 'checked' : '') + ' onchange="toggleGroupPriority(' + g.id + ', this.checked)" style="accent-color:var(--c-accent);">'
+            + '<span style="color:var(--c-text-secondary);font-size:0.65rem;">priority</span>'
+            + '</label>'
+            + '</div>';
+        });
+        document.getElementById('priorityGroupsList').innerHTML = html || '<div class="line" style="font-size:0.7rem;color:var(--c-text-secondary);">no groups yet. connect sources first.</div>';
+      })
+      .catch(function(){});
+  }
+
+  window.toggleGroupPriority = function(groupId, isPriority) {
+    fetch(API + '/api/config/groups/priority', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + TOKEN},
+      body: JSON.stringify({group_id: groupId, is_priority: isPriority})
+    })
+    .then(function(r){ return r.json(); })
+    .then(function(){ loadPriorityGroups(); })
+    .catch(function(){});
+  };
+
+  // ── Wallet & Memory Vault ──
+  var WALLET_ADDRESS = null;
+  var WALLET_PROVIDER = null;
+  var WALLET_SIGNER = null;
+
+  window.connectWallet = function() {
+    var err = document.getElementById('loginError');
+    if (!window.ethers) {
+      err.textContent = 'ethers.js not loaded';
+      err.style.display = 'block';
+      return;
+    }
+    if (!window.ethereum) {
+      err.textContent = 'no wallet detected (install MetaMask)';
+      err.style.display = 'block';
+      return;
+    }
+    var btn = document.getElementById('walletConnectBtn');
+    btn.textContent = 'connecting...';
+    btn.disabled = true;
+    window.ethereum.request({method: 'eth_requestAccounts'})
+      .then(function(accounts) {
+        WALLET_ADDRESS = accounts[0].toLowerCase();
+        var provider = new ethers.BrowserProvider(window.ethereum);
+        WALLET_PROVIDER = provider;
+        return provider.getSigner();
+      })
+      .then(function(signer) {
+        WALLET_SIGNER = signer;
+        return fetch(API + '/api/auth/nonce', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({address: WALLET_ADDRESS})
+        });
+      })
+      .then(function(r){ return r.json(); })
+      .then(function(data) {
+        var nonce = data.nonce;
+        var message = 'Vigil\nAddress: ' + WALLET_ADDRESS + '\nNonce: ' + nonce;
+        return WALLET_SIGNER.signMessage(message).then(function(sig) {
+          return {signature: sig, nonce: nonce};
+        });
+      })
+      .then(function(signed) {
+        return fetch(API + '/api/auth/wallet-login', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({address: WALLET_ADDRESS, signature: signed.signature, nonce: signed.nonce})
+        });
+      })
+      .then(async function(r) {
+        if (!r.ok) throw Error(await r.text());
+        return r.json();
+      })
+      .then(function(data) {
+        onLoginSuccess(data);
+        loadBatches();
+      })
+      .catch(function(e) {
+        btn.textContent = '⧄ connect wallet';
+        btn.disabled = false;
+        var err = document.getElementById('loginError');
+        err.textContent = 'wallet connection failed: ' + e.message;
+        err.style.display = 'block';
+      });
+  };
+
+  window.switchNetwork = function() {
+    var chainId = document.getElementById('networkSelect').value;
+    if (!window.ethereum) return;
+    window.ethereum.request({
+      method: 'wallet_switchEthereumChain',
+      params: [{chainId: '0x' + parseInt(chainId).toString(16)}]
+    }).catch(function(e) {
+      if (e.code === 4902) {
+        var config = chainId === '143'
+          ? {chainId: '0x8f', chainName: 'Monad Mainnet', rpcUrls: ['https://rpc.monad.xyz'], nativeCurrency: {name: 'MON', symbol: 'MON', decimals: 18}, blockExplorerUrls: ['https://monadscan.com']}
+          : {chainId: '0x279f', chainName: 'Monad Testnet', rpcUrls: ['https://testnet-rpc.monad.xyz'], nativeCurrency: {name: 'MON', symbol: 'MON', decimals: 18}, blockExplorerUrls: ['https://testnet.monadexplorer.com']};
+        window.ethereum.request({method: 'wallet_addEthereumChain', params: [config]});
+      }
+    });
+  };
+
+  window.commitBatch = function() {
+    var btn = document.getElementById('commitBtn');
+    var status = document.getElementById('commitStatus');
+    btn.textContent = 'committing...';
+    btn.disabled = true;
+    status.textContent = 'generating merkle tree and submitting...';
+    status.style.color = 'var(--c-text-secondary)';
+    fetch(API + '/api/vault/commit', {
+      method: 'POST',
+      headers: {'Authorization': 'Bearer ' + TOKEN}
+    })
+    .then(function(r) {
+      if (!r.ok) throw Error('commit failed');
+      return r.json();
+    })
+    .then(function(data) {
+      status.innerHTML = 'batch #' + data.batch_id + ' committed — <a href="' + data.explorer_url + '" target="_blank" style="color:var(--c-accent);">view tx</a>';
+      status.style.color = 'var(--c-accent)';
+      btn.textContent = 'commit batch';
+      btn.disabled = false;
+      loadBatches();
+    })
+    .catch(function(e) {
+      status.textContent = 'error: ' + e.message;
+      status.style.color = 'var(--c-error)';
+      btn.textContent = 'commit batch';
+      btn.disabled = false;
+    });
+  };
+
+  function loadBatches() {
+    fetch(API + '/api/vault/batches', {headers: {'Authorization': 'Bearer ' + TOKEN}})
+      .then(function(r) {
+        if (!r.ok) throw Error('not deployed');
+        return r.json();
+      })
+      .then(function(data) {
+        var list = document.getElementById('batchList');
+        if (!data.batches || data.batches.length === 0) {
+          list.innerHTML = '<div class="line" style="color:var(--c-text-secondary);font-size:0.75rem;">no batches yet. click "commit batch" to store important messages on-chain.</div>';
+          return;
+        }
+        var html = '<div class="line" style="display:grid;grid-template-columns:60px 1fr 80px 100px;gap:8px;font-size:0.65rem;color:var(--c-text-secondary);text-transform:uppercase;letter-spacing:0.08em;padding-bottom:6px;border-bottom:1px solid var(--c-border);"><span>batch</span><span>merkle root</span><span>messages</span><span>explorer</span></div>';
+        data.batches.forEach(function(b) {
+          var expUrl = b.explorer_url || '#';
+          html += '<div class="line" style="display:grid;grid-template-columns:60px 1fr 80px 100px;gap:8px;font-size:0.75rem;padding:4px 0;">'
+            + '<span style="color:var(--c-accent);">#' + b.batch_id + '</span>'
+            + '<span style="color:var(--c-text-secondary);overflow:hidden;text-overflow:ellipsis;">' + (b.merkle_root || '').substring(0, 20) + '...</span>'
+            + '<span>' + (b.message_count || 0) + '</span>'
+            + '<span><a href="' + expUrl + '" target="_blank" style="color:var(--c-accent);font-size:0.7rem;">view →</a></span>'
+            + '</div>';
+        });
+        list.innerHTML = html;
+      })
+      .catch(function(){});
+  }
+
+  // ── Server status ──
+  fetch(API + '/api/health')
+    .then(function(r){ return r.json(); })
+    .then(function(data){
+      if (data && data.status === 'healthy') {
+        var el = document.querySelector('.cursor-line span');
+        if (el) el.textContent = 'server v' + data.version + ' — ' + data.database + ' — uptime ' + data.uptime_seconds + 's';
+      }
+    })
+    .catch(function(){});
+  // ── Chat welcome on first open ──
+  var chatOpened = false;
+  window.toggleChat = (function(orig) {
+    return function() {
+      orig();
+      if (!chatOpened) {
+        chatOpened = true;
+        var log = document.getElementById('voiceAssistantLog');
+        log.innerHTML = '<div class="msg bot"><span>👋 tap 🎤 and speak. Try "what\'s happening?" or "check if CZ posted anything."</span></div>';
+      }
+    };
+  })(window.toggleChat);
+})();
+</script>
+
+<button id="chatToggle" onclick="toggleChat()" title="talk to vigil">🎤</button>
+<div id="chatPanel">
+  <div id="chatHeader">
+    <span>// vigil voice</span>
+    <span class="close" onclick="toggleChat()">✕</span>
+  </div>
+  <div id="voiceMain">
+    <div id="waveformBig" class="idle">
+      <div class="bar"></div><div class="bar"></div><div class="bar"></div><div class="bar"></div><div class="bar"></div>
+      <div class="bar"></div><div class="bar"></div><div class="bar"></div><div class="bar"></div><div class="bar"></div>
+    </div>
+    <button id="bigMicBtn" onclick="toggleVoiceInput()" title="click and speak">🎤</button>
+    <div id="voiceStatusBig">tap the mic and speak a command</div>
+    <div id="voiceTranscript"></div>
+    <div id="voiceLog"></div>
+  </div>
+  <div id="voiceAssistant" style="display:flex;">
+    <div id="voiceAssistantLog"></div>
+    <div id="voiceAssistantInput">
+      <input type="text" id="chatInput" placeholder="type a command..." onkeydown="if(event.key==='Enter')sendChat()">
+      <button onclick="sendChat()">send</button>
+    </div>
+  </div>
+  <div style="padding:4px 12px;border-top:1px solid var(--c-border);display:flex;justify-content:space-between;align-items:center;">
+    <label class="voice-toggle active" id="voiceReplyToggle" onclick="toggleVoiceReply()">
+      <span>🔊</span> <span>speak responses</span>
+    </label>
+    <span id="voiceStatus" style="font-size:0.6rem;color:var(--c-text-secondary);"></span>
+  </div>
+</div>
+</body>
+</html>

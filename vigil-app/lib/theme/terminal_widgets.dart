@@ -19,10 +19,14 @@ class TermHeader extends StatelessWidget {
           children: [
             const Text('\$ ',
                 style: TextStyle(color: AppTheme.accent, fontSize: 18)),
-            Text(
-              title,
-              style: const TextStyle(
-                  color: AppTheme.text, fontSize: 18, fontWeight: FontWeight.w600),
+            Flexible(
+              child: Text(
+                title,
+                style: const TextStyle(
+                    color: AppTheme.text,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w600),
+              ),
             ),
           ],
         ),

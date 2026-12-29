@@ -62,6 +62,77 @@ mic capture
 
 ---
 
+## 2.5 Command centre routes
+
+The router in the app (`lib/services/command_centre.dart`) picks exactly one
+route per utterance. The route is chosen by intent, never by the last words of
+the sentence, so a media request never lands in the device route.
+
+| Route | Trigger | Examples | Needs |
+|---|---|---|---|
+| Music | play/pause/next/previous/seek/where is the track/volume while media | "play music", "pause the song", "next track", "forward to three minutes", "where is the track" | Active media session |
+| Device | torch, volume, battery, clipboard, screen read, call | "turn on my torch", "volume to 7", "what's on my screen", "copy this" | Permission per capability |
+| Agent | swipe, scroll, tap, type, open app | "keep swiping down slowly", "tap the search box", "type hello" | Accessibility service + interactive mode on |
+| Vigil | alerts, digest, search, status, agent ask | "pause alerts", "brief me", "search for invoice", "ask claude to fix the test" | Backend reachable |
+| LLM | only when no local rule matched | "put the kettle on" (not a command) | Backend + LLM provider |
+
+Rules that hold for every route:
+
+- The music route is checked before the device route, and the agent route only
+  runs when interactive mode is on.
+- The LLM route may only return an intent that the app already knows how to
+  execute. It never returns free-form actions.
+- A command that needs confirmation (placing a call, replying to a message)
+  returns `needsConfirm` and waits for the user.
+- A command that needs confirmation (placing a call, replying to a message)
+  returns `needsConfirm` and waits for the user.
+- When no route matches and no provider answers, Vigil says so plainly. It
+  never invents a confirmation.
+
+### 2.6 Nothing ends in "I do not know that command"
+
+Three rules make the model the last resort instead of a dead end:
+
+1. A model reply is spoken whenever it contains text. A low confidence score
+   does not discard it, it only decides whether the plan behind it may act.
+2. An utterance no route understood is handed to the agent planner anyway
+   (`force: true`), so the planner may still act on it.
+3. If neither produces an action, the model is asked for one clarifying
+   question and that question is what the user hears.
+
+A replay (a recorded command) never reaches the model: `allowLlm: false`
+keeps the replay path deterministic.
+
+### 2.7 Connector steps
+
+Three plan steps cover every messaging app, WhatsApp and Telegram alike:
+
+| Step | Does | Confirmation |
+|---|---|---|
+| `list_chats` | reads the recent chats and their unread counts | none |
+| `read_chats` | reads the messages of one chat and speaks them | none |
+| `send_chat` | sends a message to a resolved chat | one spoken confirmation |
+
+The chat is resolved by name first (`resolve`), and the send is always
+confirmed: "Send 'on my way' to David Paul on WhatsApp?".
+
+### 2.8 Cloud tools
+
+Some tools cannot run on the phone, so the backend runs them and hands the
+result back to the planner:
+
+| Tool | Backend | Used for |
+|---|---|---|
+| `web_search` | `backend/jina_service.py` | Bing first, then DuckDuckGo, Jina and Serper as fallbacks |
+| `web_fetch` | `backend/jina_service.py` | reading one page for the answer |
+| `ask_agent` | `backend/routers/agents.py` | Claude, Claude Code, Codex, ChatGPT and opencode through the user's own servers |
+| `run_workflow` | n8n API | running a workflow by name |
+
+The loop is: plan, run the tool steps, put the results into the facts, plan
+again, speak once.
+
+---
+
 ## 3. Tiers
 
 ### T0 — grammar (local, offline)
@@ -95,7 +166,12 @@ T0 must never require the network. It wins over T2 when the pattern is unambiguo
 
 T1 returns a ranked candidate list. If the top two are within 0.15, ask one question.
 
-### T2 — Groq tool call
+### T2 — LLM tool call
+
+The provider chain is configured in `backend/config.py` and tried in order.
+Today the provider that answers is NVIDIA (`minimaxai/minimax-m3.1-flash`).
+Groq and OpenRouter keys in the environment are expired or invalid, and the
+GMI key has no balance, so they fail over rather than serve.
 
 Called when T0/T1 cannot decide, or the sentence contains a slot the grammar cannot
 fill. Strict contract:

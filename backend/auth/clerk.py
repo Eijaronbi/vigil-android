@@ -9,7 +9,7 @@ uses this verifier.
 from __future__ import annotations
 
 import base64
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache
 
 import jwt
@@ -33,6 +33,7 @@ class ClerkPrincipal:
     tenant_slug: str | None
     role: str | None
     auth_provider: str = "clerk"
+    claims: dict = field(default_factory=dict)
 
 
 def _decode_frontend_api(publishable_key: str) -> str:
@@ -123,7 +124,9 @@ class ClerkTokenVerifier:
         tenant_slug = claims.get("org_slug")
         org_role = claims.get("org_role")
         if tenant_id is None and tenant_slug is None and org_role is None:
-            return ClerkPrincipal(user_id, session_id, None, None, None)
+            return ClerkPrincipal(
+                user_id, session_id, None, None, None, claims=claims
+            )
         if not isinstance(tenant_id, str) or not tenant_id or not isinstance(org_role, str):
             raise AppError("tenant_required", "Select a Vigil workspace and sign in again.", 403)
         role = ROLE_BY_CLERK_ORG_ROLE.get(org_role)
@@ -131,7 +134,9 @@ class ClerkTokenVerifier:
             raise AppError("permission_denied", "Your Clerk organization role is not supported.", 403)
         if tenant_slug is not None and not isinstance(tenant_slug, str):
             raise invalid_token()
-        return ClerkPrincipal(user_id, session_id, tenant_id, tenant_slug, role)
+        return ClerkPrincipal(
+            user_id, session_id, tenant_id, tenant_slug, role, claims=claims
+        )
 
 
 @lru_cache(maxsize=1)

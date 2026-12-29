@@ -35,6 +35,18 @@ class Settings(BaseSettings):
     gmi_api_key: str = ""
     gmi_model: str = "MiniMaxAI/MiniMax-M3"
     gmi_base_url: str = "https://api.gmi-serving.com/v1"
+    # NVIDIA NIM — OpenAI-compatible, the provider that actually answers today.
+    nvidia_api_key: str = ""
+    nvidia_model: str = "minimaxai/minimax-m3.1-flash"
+    nvidia_base_url: str = "https://integrate.api.nvidia.com/v1"
+    # A second NVIDIA key gets its own request bucket, so two keys are twice
+    # the capacity for the same account set.
+    nvidia_api_key_2: str = ""
+    # The fast model for anything a person is waiting for: routing, planning,
+    # chat. Measured around one second on the free tier.
+    nvidia_fast_model: str = "nvidia/nemotron-3.5-bolt-e4b"
+    nvidia_fast_timeout_ms: int = 45000
+    nvidia_deep_timeout_ms: int = 150000
     importance_threshold: int = 6
     digest_interval_minutes: int = 30
     daily_report_time: str = "08:00"
@@ -48,6 +60,8 @@ class Settings(BaseSettings):
     auth_password: str = "vigil"
     jina_api_key: str = ""
     serper_api_key: str = ""
+    bing_api_key: str = ""
+    assemblyai_api_key: str = ""
 
     google_oauth_client_id: str = ""
     google_oauth_client_secret: str = ""
@@ -106,7 +120,31 @@ class Settings(BaseSettings):
     rate_limit_default: int = 120
     rate_limit_ingest: int = 600
     rate_limit_llm: int = 60
+    rate_limit_admin: int = 600
+    rate_limit_free_auth: int = 6
+    rate_limit_clerk_auth: int = 12
+    rate_limit_admin_auth: int = 5
     max_upload_mb: int = 10
+
+    # One shared model allowance for everybody. Free accounts and signed in
+    # accounts draw from the same pool, because the provider is the limit and
+    # not the person. The pool is fair per person, so one loud caller cannot
+    # take the whole allowance.
+    llm_shared_limit: int = 40
+    llm_shared_limit_admin: int = 80
+    llm_shared_window: int = 60
+    llm_shared_per_user: int = 4
+    llm_queue_timeout: float = 25.0
+    llm_queue_poll: float = 0.25
+
+    # Admin space: a separate password that opens the richer, unlimited
+    # surface. It is never the account password and never ships in a client.
+    admin_password: str = ""
+
+    # Postgres row level security for user owned tables. Off by default; when
+    # on, every request sets app.current_user_id and the database itself
+    # refuses rows that belong to somebody else.
+    enable_rls: bool = False
 
     database_pool_recycle: int = 1800
     database_pool_timeout: int = 30

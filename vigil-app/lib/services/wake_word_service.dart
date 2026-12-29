@@ -21,8 +21,12 @@ class WakeWordService {
       .map((e) => (e.args['code'] as num?)?.toInt() ?? 0);
 
   Future<bool> toggle() async {
-    await _channel.invokeMethod('wake_start', {'enabled': !_isEnabled});
-    _isEnabled = !_isEnabled;
+    final ok = await _channel.invokeMethod<bool>(
+          'wake_start',
+          {'enabled': !_isEnabled},
+        ) ??
+        false;
+    _isEnabled = ok ? !_isEnabled : (await checkPermission());
     return _isEnabled;
   }
 

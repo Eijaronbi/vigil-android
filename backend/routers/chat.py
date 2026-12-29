@@ -7,6 +7,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from backend.config import settings
+from backend.llm_pool import llm_pool
 from backend.database import get_db
 from backend.integrations import executor as integration_executor
 from backend.integrations.registry import registry as integration_registry
@@ -223,6 +224,20 @@ def _get_providers() -> list[dict]:
     global LLM_PROVIDERS
     if LLM_PROVIDERS is None:
         providers = []
+        if settings.nvidia_api_key:
+            providers.append({
+                "name": "nvidia",
+                "api_key": settings.nvidia_api_key,
+                "model": settings.nvidia_fast_model,
+                "base_url": settings.nvidia_base_url,
+            })
+        if settings.nvidia_api_key_2:
+            providers.append({
+                "name": "nvidia-2",
+                "api_key": settings.nvidia_api_key_2,
+                "model": settings.nvidia_fast_model,
+                "base_url": settings.nvidia_base_url,
+            })
         if settings.groq_api_key:
             providers.append({
                 "name": "groq",
@@ -259,10 +274,17 @@ async def _call_llm(
     messages: list[dict],
     tools: list | None = None,
     tool_choice: str | None = None,
+    pool_key: str = "global",
+    role: str = "user",
 ) -> dict:
     providers = _get_providers()
     if not providers:
         return {"error": "No LLM provider configured"}
+
+    got_slot = await llm_pool.acquire(pool_key, role)
+    if not got_slot:
+        logging.getLogger("vigil.llm").warning("the shared model pool is full")
+        return {"error": "rate_limited"}
 
     last_error = ""
     for cfg in providers:
@@ -304,6 +326,7 @@ async def _call_llm(
                         "provider %s returned an empty completion", cfg["name"]
                     )
                     continue
+                await llm_pool.release(pool_key, role)
                 return data
             if resp.status_code == 429:
                 last_error = "rate_limited"
@@ -322,6 +345,7 @@ async def _call_llm(
             )
             continue
 
+    await llm_pool.release(pool_key, role)
     logging.getLogger("vigil.llm").error(
         "every LLM provider failed; last error: %s", last_error
     )
@@ -446,7 +470,12 @@ async def chat(
     ]
 
     tools = TOOLS + _integration_tools(db, current_user.id)
-    result = await _call_llm(messages, tools=tools)
+    result = await _call_llm(
+        messages,
+        tools=tools,
+        pool_key=f"user:{current_user.id}",
+        role="admin" if getattr(current_user, "auth_method", "") == "admin" else "user",
+    )
 
     if "error" in result:
         err = result["error"]
@@ -474,7 +503,11 @@ async def chat(
                 "content": tool_result,
             })
 
-        final = await _call_llm(messages)
+        final = await _call_llm(
+            messages,
+            pool_key=f"user:{current_user.id}",
+            role="admin" if getattr(current_user, "auth_method", "") == "admin" else "user",
+        )
         if "error" in final:
             return ChatResponse(response=f"Here are the raw results:\n\n{tool_result[:2000]}")
         content = final["choices"][0]["message"]["content"]
@@ -498,7 +531,11 @@ async def chat_query(
         {"role": "user", "content": f"{body.query}{group_filter}. Summarize the relevant recent messages concisely (max 3 sentences)."},
     ]
 
-    result = await _call_llm(messages)
+    result = await _call_llm(
+        messages,
+        pool_key=f"user:{current_user.id}",
+        role="admin" if getattr(current_user, "auth_method", "") == "admin" else "user",
+    )
     if "error" in result:
         return {"response": "AI service unavailable. Try again later.", "summary": ""}
     content = result["choices"][0]["message"].get("content", "No messages found.")
@@ -588,8 +625,15 @@ async def chat_stream(
         {"role": "user", "content": body.message},
     ]
     provider = _stream_provider()
+    pool_key = f"user:{current_user.id}"
+    role = "admin" if getattr(current_user, "auth_method", "") == "admin" else "user"
 
     async def events():
+        got_slot = await llm_pool.acquire(pool_key, role)
+        if not got_slot:
+            yield f"data: {json.dumps({'error': 'rate_limited', 'message': 'The shared model allowance is busy. Try again in a moment.'})}\n\n"
+            yield "data: [DONE]\n\n"
+            return
         try:
             async for delta in provider.stream(messages):
                 yield f"data: {json.dumps({'delta': delta})}\n\n"
@@ -600,6 +644,8 @@ async def chat_stream(
                 "message": getattr(exc, "message", "The provider stream failed."),
             }
             yield f"data: {json.dumps(payload)}\n\n"
+        finally:
+            await llm_pool.release(pool_key, role)
 
     return StreamingResponse(events(), media_type="text/event-stream")
 

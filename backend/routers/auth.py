@@ -15,9 +15,17 @@ from pydantic import BaseModel, EmailStr
 from sqlalchemy.orm import Session
 
 from backend.config import settings
+from backend.auth.clerk import get_clerk_verifier
+from backend.core.errors import AppError
 from backend.database import get_db
-from backend.middleware import check_auth_rate_limit, record_auth_failure, reset_auth_rate_limit
+from backend.middleware import (
+    check_auth_endpoint_limit,
+    check_auth_rate_limit,
+    record_auth_failure,
+    reset_auth_rate_limit,
+)
 from backend.models import User
+from backend.rls import apply_request_identity
 
 logger = logging.getLogger("vigil.auth")
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -29,6 +37,7 @@ PASSWORD_MIN = 8
 PASSWORD_MAX = 128
 
 AUTH_METHOD_ORDER = [
+    "free",
     "email",
     "google",
     "github",
@@ -44,7 +53,7 @@ def _jwt_secret() -> str:
     return hashlib.sha256(f"vigil:{settings.auth_password}".encode()).hexdigest()
 
 
-def _make_jwt(user_id: int, wallet_address: str | None = None) -> str:
+def _make_jwt(user_id: int, wallet_address: str | None = None, role: str | None = None) -> str:
     now = datetime.now(timezone.utc)
     payload = {
         "sub": str(user_id),
@@ -53,6 +62,8 @@ def _make_jwt(user_id: int, wallet_address: str | None = None) -> str:
     }
     if wallet_address:
         payload["wallet"] = wallet_address
+    if role:
+        payload["role"] = role
     return pyjwt.encode(payload, _jwt_secret(), algorithm=settings.jwt_algorithm)
 
 
@@ -73,6 +84,7 @@ def decode_token(token: str) -> dict:
         "user_id": user_id,
         "expires_at": datetime.fromtimestamp(payload["exp"], tz=timezone.utc),
         "wallet": payload.get("wallet"),
+        "role": payload.get("role"),
     }
 
 
@@ -92,6 +104,21 @@ def get_current_user(
     user = db.query(User).filter(User.id == token_data["user_id"]).first()
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
+    apply_request_identity(db, token_data)
+    return user
+
+
+def require_admin(
+    token_data: dict = Depends(verify_token),
+    db: Session = Depends(get_db),
+) -> User:
+    """Only the admin space may pass this gate."""
+    if token_data.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Admin access required")
+    user = db.query(User).filter(User.id == token_data["user_id"]).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    apply_request_identity(db, token_data)
     return user
 
 
@@ -117,6 +144,25 @@ async def _get_current_user_from_request(request: Request, db: Session) -> User 
         return db.query(User).filter(User.id == user_id).first()
     except Exception:
         return None
+
+
+def _client_of(request: Request) -> str:
+    client = request.client.host if request.client else "unknown"
+    forwarded = request.headers.get("x-forwarded-for")
+    if forwarded:
+        client = forwarded.split(",")[0].strip()
+    return client
+
+
+def _guard_sign_in_budget(request: Request, path: str) -> None:
+    """Keep a sign-in path inside its request budget."""
+    allowed, retry = check_auth_endpoint_limit(path, _client_of(request))
+    if not allowed:
+        raise HTTPException(
+            status_code=429,
+            detail=f"Too many sign-in attempts. Try again in {retry} seconds.",
+            headers={"Retry-After": str(retry)},
+        )
 
 
 def _user_to_dict(user: User) -> dict:
@@ -230,6 +276,10 @@ class GoogleLoginRequest(BaseModel):
     id_token: str
 
 
+class ClerkLoginRequest(BaseModel):
+    token: str
+
+
 class GitHubAuthRequest(BaseModel):
     code: str
 
@@ -258,7 +308,8 @@ class AuthResponse(BaseModel):
 
 
 @router.post("/register", response_model=AuthResponse)
-def register(body: RegisterRequest, db: Session = Depends(get_db)):
+def register(request: Request, body: RegisterRequest, db: Session = Depends(get_db)):
+    _guard_sign_in_budget(request, "/api/auth/register")
     existing = db.query(User).filter(User.email == body.email).first()
     if existing:
         raise HTTPException(status_code=409, detail="Email already registered")
@@ -283,6 +334,7 @@ def register(body: RegisterRequest, db: Session = Depends(get_db)):
 
 @router.post("/login", response_model=AuthResponse)
 def login(request: Request, body: LoginRequest, db: Session = Depends(get_db)):
+    _guard_sign_in_budget(request, "/api/auth/login")
     client = request.client.host if request.client else "unknown"
     if not check_auth_rate_limit(client):
         raise HTTPException(status_code=429, detail="Too many login attempts. Try again in 5 minutes.")
@@ -303,6 +355,246 @@ def login(request: Request, body: LoginRequest, db: Session = Depends(get_db)):
         auth_method="email",
         email_verified=user.email_verified,
     )
+
+
+# ── 1b. Clerk ──
+#
+# Clerk owns identity: the phone signs in with Clerk and sends the signed
+# session token. Vigil verifies that token against Clerk's JWKS, resolves the
+# account by the Clerk user id and mints its own API token for the rest of the
+# app. The account is keyed by the Clerk user id, never by anything the client
+# sends, so one account can never reach another account's data.
+
+CLERK_BACKEND_API = "https://api.clerk.com/v1"
+
+
+def _clerk_profile_from_claims(claims: dict) -> dict:
+    """Build the account details out of the verified session token.
+
+    The token already carries the identity, so a sign-in works even when the
+    backend holds no Clerk secret key.
+    """
+    addresses = claims.get("email_addresses") or []
+    entries: list[dict] = []
+    if isinstance(addresses, list):
+        for entry in addresses:
+            if isinstance(entry, dict):
+                entries.append(
+                    {
+                        "id": entry.get("id"),
+                        "email_address": entry.get("email_address")
+                        or entry.get("email"),
+                        "verification": {"status": "verified"},
+                    }
+                )
+            elif isinstance(entry, str):
+                entries.append(
+                    {
+                        "id": None,
+                        "email_address": entry,
+                        "verification": {"status": "verified"},
+                    }
+                )
+    single = claims.get("email_address")
+    if isinstance(single, str) and single and not entries:
+        entries.append(
+            {
+                "id": claims.get("primary_email_address_id"),
+                "email_address": single,
+                "verification": {"status": "verified"},
+            }
+        )
+    return {
+        "id": claims.get("sub"),
+        "email_addresses": entries,
+        "primary_email_address_id": claims.get("primary_email_address_id"),
+        "first_name": claims.get("first_name"),
+        "last_name": claims.get("last_name"),
+        "username": claims.get("username"),
+        "image_url": claims.get("image_url"),
+    }
+
+
+def _clerk_profile(user_id: str) -> dict:
+    secret = settings.clerk_secret_key
+    if not secret:
+        return {}
+    try:
+        response = httpx.get(
+            f"{CLERK_BACKEND_API}/users/{user_id}",
+            headers={"Authorization": f"Bearer {secret}"},
+            timeout=10.0,
+        )
+    except httpx.HTTPError:
+        raise HTTPException(
+            status_code=503, detail="Clerk is unreachable. Try again in a moment."
+        )
+    if response.status_code >= 400:
+        logger.warning(
+            "Clerk profile lookup failed user=%s status=%s", user_id, response.status_code
+        )
+        return {}
+    return response.json()
+
+
+def _clerk_email(profile: dict) -> str | None:
+    """Pick the primary email address out of a Clerk profile."""
+    addresses = profile.get("email_addresses") or []
+    if not isinstance(addresses, list):
+        return None
+    primary_id = profile.get("primary_email_address_id")
+    chosen: dict | None = None
+    for entry in addresses:
+        if not isinstance(entry, dict):
+            continue
+        if primary_id and entry.get("id") == primary_id:
+            chosen = entry
+            break
+        if chosen is None:
+            verification = entry.get("verification") or {}
+            if isinstance(verification, dict) and verification.get("status") == "verified":
+                chosen = entry
+    if chosen is None and addresses and isinstance(addresses[0], dict):
+        chosen = addresses[0]
+    if chosen is None:
+        return None
+    email = (chosen.get("email_address") or "").strip().lower()
+    return email or None
+
+
+def _clerk_account(
+    db: Session, clerk_user_id: str, profile: dict
+) -> User:
+    email = _clerk_email(profile)
+    name = " ".join(
+        part for part in [profile.get("first_name"), profile.get("last_name")] if part
+    ).strip()
+    if not name:
+        name = (profile.get("username") or "").strip()
+    if not name:
+        name = email.split("@")[0] if email else "Vigil User"
+    avatar = profile.get("image_url")
+
+    user = db.query(User).filter(User.clerk_user_id == clerk_user_id).first()
+    if user is not None:
+        changed = False
+        if email and not user.email:
+            user.email = email
+            changed = True
+        if avatar and not user.avatar_url:
+            user.avatar_url = avatar
+            changed = True
+        if not user.email_verified:
+            user.email_verified = True
+            changed = True
+        if changed:
+            db.commit()
+            db.refresh(user)
+        return user
+
+    if email:
+        existing = db.query(User).filter(User.email == email).first()
+        if existing is not None and not existing.clerk_user_id:
+            existing.clerk_user_id = clerk_user_id
+            existing.auth_method = "clerk"
+            existing.email_verified = True
+            if not existing.name:
+                existing.name = name
+            existing.password_hash = None
+            existing.google_id = None
+            existing.github_id = None
+            existing.wallet_address = None
+            if not existing.avatar_url and avatar:
+                existing.avatar_url = avatar
+            db.commit()
+            db.refresh(existing)
+            logger.info("Linked legacy account id=%s to Clerk", existing.id)
+            return existing
+
+    user = User(
+        name=name,
+        email=email,
+        auth_method="clerk",
+        clerk_user_id=clerk_user_id,
+        avatar_url=avatar,
+        email_verified=True,
+    )
+    db.add(user)
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        user.email = None
+        db.add(user)
+        db.commit()
+    db.refresh(user)
+    logger.info("Created new user id=%s via clerk", user.id)
+    return user
+
+
+@router.post("/clerk", response_model=AuthResponse)
+def clerk_login(
+    request: Request, body: ClerkLoginRequest, db: Session = Depends(get_db)
+):
+    _guard_sign_in_budget(request, "/api/auth/clerk")
+    client = request.client.host if request.client else "unknown"
+    if not check_auth_rate_limit(client):
+        raise HTTPException(
+            status_code=429,
+            detail="Too many login attempts. Try again in 5 minutes.",
+        )
+    try:
+        principal = get_clerk_verifier().verify(body.token)
+    except AppError as exc:
+        record_auth_failure(client)
+        raise HTTPException(status_code=exc.status_code, detail=exc.message)
+    profile = _clerk_profile(principal.user_id)
+    if not profile:
+        profile = _clerk_profile_from_claims(principal.claims)
+    user = _clerk_account(db, principal.user_id, profile)
+    reset_auth_rate_limit(client)
+    return {
+        "token": _make_jwt(user.id, user.wallet_address),
+        "user": _user_to_dict(user),
+    }
+
+
+# ── 1c. Free access ──
+#
+# Free access means no account at all. The phone asks for a free session and
+# the backend hands back a normal Vigil token for the local operator account.
+# Nothing outside this machine is contacted, so Vigil keeps working when an
+# identity provider (Clerk, Google, GitHub) is unreachable or gone.
+
+
+class FreeLoginRequest(BaseModel):
+    device_id: Optional[str] = None
+
+
+@router.post("/free", response_model=AuthResponse)
+def free_login(request: Request, db: Session = Depends(get_db)):
+    _guard_sign_in_budget(request, "/api/auth/free")
+    user = (
+        db.query(User)
+        .filter(User.auth_method == "free")
+        .order_by(User.id)
+        .first()
+    )
+    if user is None:
+        user = User(
+            name="Operator",
+            email=None,
+            auth_method="free",
+            email_verified=False,
+        )
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+        logger.info("Created free access user id=%s", user.id)
+    return {
+        "token": _make_jwt(user.id, user.wallet_address),
+        "user": _user_to_dict(user),
+    }
 
 
 # ── 2. Google OAuth ──
@@ -485,39 +777,50 @@ def connect_wallet(
 # ── 5. Admin (master password) ──
 
 
+def _admin_passwords() -> list[str]:
+    passwords = []
+    if settings.admin_password:
+        passwords.append(settings.admin_password)
+    if settings.auth_password and settings.auth_password != "vigil":
+        passwords.append(settings.auth_password)
+    return passwords
+
+
 @router.post("/admin-login", response_model=AuthResponse)
 def admin_login(request: Request, body: dict, db: Session = Depends(get_db)):
+    _guard_sign_in_budget(request, "/api/auth/admin-login")
     client = request.client.host if request.client else "unknown"
     if not check_auth_rate_limit(client):
         raise HTTPException(status_code=429, detail="Too many login attempts. Try again in 5 minutes.")
-    master = settings.auth_password
-    if not master:
-        raise HTTPException(status_code=503, detail="Admin password not configured")
     provided = body.get("password", "")
-    if not provided or not hmac.compare_digest(provided.encode(), master.encode()):
+    if not provided:
+        record_auth_failure(client)
+        raise HTTPException(status_code=401, detail="Invalid admin password")
+
+    accepted = False
+    for password in _admin_passwords():
+        if hmac.compare_digest(provided.encode(), password.encode()):
+            accepted = True
+            break
+    if not accepted:
         record_auth_failure(client)
         raise HTTPException(status_code=401, detail="Invalid admin password")
 
     reset_auth_rate_limit(client)
 
-    user = db.query(User).filter(User.id == 1).first()
-    if not user:
+    user = db.query(User).filter(User.auth_method == "admin").order_by(User.id).first()
+    if user is None:
         user = User(
-            id=1,
-            name="admin",
+            name="Administrator",
             email=None,
-            password_hash=bcrypt.hashpw(master.encode(), bcrypt.gensalt()).decode(),
-            auth_method="password",
+            auth_method="admin",
+            email_verified=True,
         )
         db.add(user)
         db.commit()
         db.refresh(user)
-    else:
-        if not user.password_hash or not bcrypt.checkpw(master.encode(), user.password_hash.encode()):
-            user.password_hash = bcrypt.hashpw(master.encode(), bcrypt.gensalt()).decode()
-            db.commit()
 
-    token = _make_jwt(user.id)
+    token = _make_jwt(user.id, user.wallet_address, role="admin")
     return AuthResponse(token=token, user=_user_to_dict(user))
 
 
@@ -528,6 +831,7 @@ def admin_login(request: Request, body: dict, db: Session = Depends(get_db)):
 def auth_config():
     return {
         "google_oauth_client_id": settings.google_oauth_client_id,
+        "free": {"enabled": True},
         "google": {
             "client_id": settings.google_oauth_client_id,
             "enabled": bool(settings.google_oauth_client_id),
@@ -537,7 +841,7 @@ def auth_config():
             "enabled": bool(settings.github_oauth_client_id),
         },
         "wallet": {"enabled": True},
-        "admin": {"enabled": bool(settings.auth_password)},
+        "admin": {"enabled": bool(_admin_passwords())},
         "email_password": {"enabled": True},
         "methods_order": AUTH_METHOD_ORDER,
     }

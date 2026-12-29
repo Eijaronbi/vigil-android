@@ -3,6 +3,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import '../services/tts_service.dart';
+import '../services/voice_service.dart';
 import '../services/wake_word_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
@@ -21,40 +22,23 @@ class _VoiceScreenState extends State<VoiceScreen> {
     'Dude', 'Computer', 'Boss', 'Morning Star',
   ];
 
-  static const _fallbackVoices = [
-    'Vigil (Neutral)', 'Vigil (Female)', 'Vigil (Deep)',
-    'US · Avery (male)', 'US · Casey (female)', 'US · Drew (male)',
-    'US · Jordy (female)', 'US · Kai (female)', 'US · Zuri (female)',
-    'UK · Charlotte (female)', 'UK · James (male)', 'UK · Olivia (female)',
-    'UK · William (male)',
-    'DE · Hannah (female)', 'DE · Sebastian (male)', 'FR · Charlotte (female)',
-    'FR · Léo (male)', 'ES · Sofia (female)', 'ES · Diego (male)',
-    'IT · Giulia (female)', 'IT · Marco (male)', 'NL · Femke (female)',
-    'NL · Daan (male)',
-    'AR · Layla (female)', 'AR · Omar (male)', 'NG · Ade (male)',
-    'NG · Chiamaka (female)',
-    'HI · Priya (female)', 'HI · Arjun (male)', 'JA · Hana (female)',
-    'JA · Riku (male)', 'KO · Minji (female)', 'ZH · Mei (female)',
-  ];
-
-  static const _commands = [
-    ('"Vigil, pause alerts"', 'pauses TTS for 15 min'),
-    ('"Vigil, resume"', 'resumes alerts'),
-    ('"check the sales group"', 'summarizes group today'),
-    ('"what\'s urgent?"', 'lists high-importance messages'),
-    ('"reply to @priya"', 'drafts + sends via Cloud API'),
-    ('"call the API for me"', 'hits Vigil Voice REST endpoints'),
-  ];
-
   static const _waveHeights = [
     8.0, 16.0, 24.0, 30.0, 22.0, 14.0, 10.0, 18.0,
     26.0, 30.0, 20.0, 12.0, 8.0, 16.0, 24.0, 10.0,
   ];
 
   final WakeWordService _wakeWord = WakeWordService();
-  final TextEditingController _sttController =
-      TextEditingController(text: 'Google Speech');
+  final SpeechToTextRecognizer _recognizer = SpeechToTextRecognizer();
+  StreamSubscription<String>? _micSub;
+  StreamSubscription<bool>? _statusSub;
   final TextEditingController _wakeController = TextEditingController();
+  final TextEditingController _agentPrompt = TextEditingController();
+  final TextEditingController _streamPrompt = TextEditingController();
+  final TextEditingController _streamOutput = TextEditingController();
+  bool _streaming = false;
+  StreamSubscription<String>? _streamSub;
+  bool _agentBusy = false;
+  String _agentAnswer = '';
 
   TTSService? _tts;
   StreamSubscription<String>? _wakeSub;
@@ -62,73 +46,258 @@ class _VoiceScreenState extends State<VoiceScreen> {
   String _wake = 'VIGIL';
   bool _wakeEnabled = false;
   bool _listening = false;
-  bool _everListened = false;
+  bool _micReady = false;
+  bool _busy = false;
+  bool _handsFree = true;
+  bool _speaking = false;
   String _transcript = '';
   String _reply = '';
+  String _sttEngine = 'device';
+  bool _assemblyaiReady = false;
 
-  List<String> _voices = List<String>.from(_fallbackVoices);
+  List<Map<String, dynamic>> _voices = const [];
   String? _selectedVoice;
+  String _voiceDetail = '';
 
   TTSService get _ttsSvc => _tts ??= TTSService();
 
   String get _status {
+    if (_busy) return 'working';
     if (_listening) return 'listening';
-    return _everListened ? 'idle' : 'standby';
+    return _transcript.isEmpty ? 'standby' : 'ready';
   }
 
   @override
   void initState() {
     super.initState();
-    _selectedVoice = _voices.first;
-    _wakeSub = _wakeWord.transcripts.listen(_onTranscript);
+    _wakeSub = _wakeWord.transcripts.listen(_onWakeTranscript);
+    _micSub = _recognizer.transcripts.listen(_onHeard);
+    _statusSub = _recognizer.status.listen(_onRecognizerStatus);
+    _recognizer.setAutoRestart(_handsFree);
     _loadVoices();
+    _loadEngines();
   }
 
   @override
   void dispose() {
     _wakeSub?.cancel();
-    _sttController.dispose();
+    _micSub?.cancel();
+    _statusSub?.cancel();
+    _recognizer.stopListening();
     _wakeController.dispose();
+    _streamPrompt.dispose();
+    _streamOutput.dispose();
     super.dispose();
   }
 
-  void _onTranscript(String t) {
+  void _onRecognizerStatus(bool listening) {
     if (!mounted) return;
     setState(() {
-      _transcript = t;
-      _reply = 'command result';
+      _listening = listening && !_speaking;
     });
+  }
+
+  Future<void> _loadEngines() async {
+    final service = widget.state.cloudVoice;
+    if (service == null) return;
+    final engines = await service.engines();
+    if (!mounted) return;
+    setState(() {
+      _assemblyaiReady = engines['assemblyai_configured'] == true;
+    });
+  }
+
+  void _onWakeTranscript(String text) {
+    if (!mounted) return;
+    setState(() => _transcript = text);
+    _runCommand(text);
+  }
+
+  void _onHeard(String text) {
+    if (!mounted) return;
+    setState(() => _transcript = text);
+    _runCommand(text);
   }
 
   Future<void> _loadVoices() async {
-    List<String> names = [];
+    List<Map<String, dynamic>> voices = const [];
     try {
-      final voices = await _ttsSvc.getVoices();
-      names = voices
-          .map((v) => v['name']?.toString() ?? '')
-          .where((n) => n.isNotEmpty)
-          .toList();
+      final raw = await _ttsSvc.getVoices();
+      voices = raw.where((v) {
+        final locale = (v['locale'] ?? '').toString().toLowerCase();
+        return locale.startsWith('en');
+      }).toList();
+      voices.sort((a, b) {
+        final qa = (a['quality'] ?? '').toString().toLowerCase();
+        final qb = (b['quality'] ?? '').toString().toLowerCase();
+        if (qa == qb) return 0;
+        if (qa.contains('neural')) return -1;
+        if (qb.contains('neural')) return 1;
+        return 0;
+      });
+      if (voices.length > 10) voices = voices.sublist(0, 10);
     } catch (_) {}
-    if (names.isEmpty) names = List<String>.from(_fallbackVoices);
     if (!mounted) return;
     setState(() {
-      _voices = names;
-      _selectedVoice = names.first;
+      _voices = voices;
+      if (voices.isNotEmpty) {
+        _selectedVoice = (voices.first['name'] ?? '').toString();
+        _voiceDetail = (voices.first['detail'] ?? '').toString();
+      }
     });
   }
 
-  void _toggleMic() {
+  Future<void> _toggleMic() async {
+    if (_listening) {
+      if (_handsFree) {
+        await _setHandsFree(false);
+        return;
+      }
+      await _recognizer.stopListening();
+      if (mounted) setState(() => _listening = false);
+      return;
+    }
+    if (_sttEngine == 'assemblyai') {
+      await _recordCloud();
+      return;
+    }
+    if (!_micReady) {
+      _micReady = await _recognizer.initialize();
+    }
+    if (!_micReady) {
+      if (!mounted) return;
+      setState(() => _reply = 'The microphone is not available. Allow mic access in Settings.');
+      return;
+    }
+    await _recognizer.startListening();
+    if (!mounted) return;
     setState(() {
-      _listening = !_listening;
-      if (_listening) {
-        _everListened = true;
-        _transcript = 'check the sales group, what happened today?';
-        _reply = '9 messages, 2 high. @priya confirmed the deal.';
-      } else {
+      _listening = true;
+      _transcript = '';
+      _reply = '';
+    });
+  }
+
+  /// Hands-free keeps the microphone open between commands. A command gives
+  /// way the moment it finishes, so the next one can be spoken at once.
+  Future<void> _setHandsFree(bool on) async {
+    await _recognizer.setAutoRestart(on);
+    if (!mounted) return;
+    setState(() => _handsFree = on);
+    if (on) {
+      if (!_micReady) {
+        _micReady = await _recognizer.initialize();
+      }
+      if (_micReady && !_recognizer.listening && !_speaking) {
+        await _recognizer.startListening();
+      }
+      if (mounted) setState(() => _listening = _recognizer.listening);
+    } else {
+      await _recognizer.stopListening();
+      if (mounted) setState(() => _listening = false);
+    }
+  }
+
+  Future<void> _recordCloud() async {
+    final caps = widget.state.capabilities;
+    final path = await caps.audioRecordStart();
+    if (path.isEmpty) {
+      if (!mounted) return;
+      setState(() => _reply = 'The recorder could not start. Allow mic access in Settings.');
+      return;
+    }
+    if (mounted) {
+      setState(() {
+        _listening = true;
+        _busy = true;
         _transcript = '';
         _reply = '';
-      }
+      });
+    }
+    await Future<void>.delayed(const Duration(seconds: 4));
+    final clip = await caps.audioRecordStop();
+    if (!mounted) return;
+    setState(() {
+      _listening = false;
+      _busy = false;
     });
+    if (clip.isEmpty) return;
+    final service = widget.state.cloudVoice;
+    if (service == null) {
+      if (mounted) setState(() => _reply = 'The backend is not reachable, so cloud ASR cannot run.');
+      return;
+    }
+    String text;
+    try {
+      text = await service.transcribeFile(clip);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _reply = 'Cloud ASR failed: $e');
+      return;
+    }
+    if (!mounted) return;
+    if (text.isEmpty) {
+      if (_handsFree) {
+        await Future<void>.delayed(const Duration(milliseconds: 400));
+        if (mounted) await _recordCloud();
+        return;
+      }
+      setState(() => _reply = 'AssemblyAI heard nothing in that clip.');
+      return;
+    }
+    setState(() => _transcript = text);
+    await _runCommand(text);
+  }
+
+  Future<void> _runCommand(String text) async {
+    if (text.trim().isEmpty) return;
+    if (mounted) setState(() => _busy = true);
+    final spoken = await widget.state.handleVoiceCommand(text);
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _reply = (spoken == null || spoken.isEmpty)
+          ? 'No answer yet. The command centre did not understand that.'
+          : spoken;
+    });
+    if (spoken != null && spoken.isNotEmpty) {
+      await _speakAndReopen(spoken);
+    } else {
+      await _reopenMic();
+    }
+  }
+
+  /// The mic is closed while Vigil speaks so it does not hear itself, then it
+  /// opens again straight away so the next command can be spoken at once.
+  Future<void> _speakAndReopen(String spoken) async {
+    if (mounted) setState(() => _speaking = true);
+    if (_sttEngine != 'assemblyai' && _recognizer.listening) {
+      await _recognizer.stopListening();
+    }
+    try {
+      await _ttsSvc.speak(spoken).timeout(const Duration(seconds: 8));
+    } catch (_) {}
+    if (mounted) setState(() => _speaking = false);
+    await _reopenMic();
+  }
+
+  Future<void> _reopenMic() async {
+    if (!_handsFree) return;
+    if (_sttEngine == 'assemblyai') {
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      if (mounted) await _recordCloud();
+      return;
+    }
+    if (!_micReady) {
+      _micReady = await _recognizer.initialize();
+      if (!_micReady) return;
+    }
+    if (_recognizer.listening) {
+      if (mounted) setState(() => _listening = true);
+      return;
+    }
+    await _recognizer.startListening();
+    if (mounted) setState(() => _listening = true);
   }
 
   Future<void> _toggleWake() async {
@@ -136,7 +305,15 @@ class _VoiceScreenState extends State<VoiceScreen> {
     try {
       enabled = await _wakeWord.toggle();
     } catch (_) {}
-    if (mounted) setState(() => _wakeEnabled = enabled);
+    if (!mounted) return;
+    setState(() => _wakeEnabled = enabled);
+    if (!enabled) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        const SnackBar(
+          content: Text('Microphone not available. Allow mic access in Settings, then try again.'),
+        ),
+      );
+    }
   }
 
   void _pickPreset(String word) => setState(() => _wake = word);
@@ -150,12 +327,21 @@ class _VoiceScreenState extends State<VoiceScreen> {
 
   Future<void> _selectVoice(String? name) async {
     if (name == null) return;
-    setState(() => _selectedVoice = name);
+    setState(() {
+      _selectedVoice = name;
+      _voiceDetail = _voices
+          .firstWhere(
+            (v) => (v['name'] ?? '').toString() == name,
+            orElse: () => const {},
+          )['detail']
+          ?.toString() ??
+          '';
+    });
     final tts = _ttsSvc;
     try {
       await tts.init();
       await tts.setVoice(name);
-      await tts.speak('Hello. This is the Vigil voice. Never miss what matters.');
+      await tts.speak('This is the Vigil voice. Never miss what matters.');
     } catch (_) {}
   }
 
@@ -163,6 +349,7 @@ class _VoiceScreenState extends State<VoiceScreen> {
     final tts = _ttsSvc;
     try {
       await tts.init();
+      if (_selectedVoice != null) await tts.setVoice(_selectedVoice!);
       await tts.speak('Hello. This is the Vigil voice. Never miss what matters.');
     } catch (_) {}
   }
@@ -181,6 +368,10 @@ class _VoiceScreenState extends State<VoiceScreen> {
           _voiceEnginePanel(),
           const SizedBox(height: 18),
           _commandsPanel(),
+          const SizedBox(height: 18),
+          _streamPanel(),
+          const SizedBox(height: 18),
+          _agentPanel(),
         ],
       ),
     );
@@ -195,14 +386,18 @@ class _VoiceScreenState extends State<VoiceScreen> {
         padding: const EdgeInsets.symmetric(vertical: 16),
         child: Column(
           children: [
-            _mic(),
+            _micButton(),
+            const SizedBox(height: 10),
+            _handsFreeSwitch(),
             const SizedBox(height: 16),
             _voiceTitle(),
             const SizedBox(height: 4),
             Text(
               _listening
-                  ? 'wake word detected — say a command'
-                  : 'tap the mic to talk',
+                  ? (_sttEngine == 'assemblyai'
+                      ? 'recording 4 seconds for AssemblyAI...'
+                      : 'listening — say your command')
+                  : (_handsFree ? 'hands-free is on, tap the mic to pause' : 'tap the mic to talk'),
               style: TextStyle(
                   fontFamily: AppTheme.mono, color: AppTheme.dim, fontSize: 11),
             ),
@@ -218,7 +413,32 @@ class _VoiceScreenState extends State<VoiceScreen> {
     );
   }
 
-  Widget _mic() {
+  Widget _handsFreeSwitch() {
+    return GestureDetector(
+      onTap: () => _setHandsFree(!_handsFree),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            _handsFree ? Icons.hearing : Icons.hearing_disabled,
+            color: _handsFree ? AppTheme.accent : AppTheme.dim,
+            size: 16,
+          ),
+          const SizedBox(width: 8),
+          Text(
+            _handsFree ? 'hands-free: on' : 'hands-free: off',
+            style: TextStyle(
+              fontFamily: AppTheme.mono,
+              fontSize: 11,
+              color: _handsFree ? AppTheme.accent : AppTheme.dim,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _micButton() {
     final active = _listening;
     final glow = active ? AppTheme.red : AppTheme.accent;
     return TweenAnimationBuilder<double>(
@@ -257,16 +477,23 @@ class _VoiceScreenState extends State<VoiceScreen> {
   }
 
   Widget _voiceTitle() {
+    if (!_wakeEnabled) {
+      return Text(
+        'tap to talk to Vigil',
+        style: TextStyle(
+            fontFamily: AppTheme.mono, color: AppTheme.text, fontSize: 13),
+      );
+    }
     return Text.rich(
       TextSpan(
         children: [
-          const TextSpan(text: 'listening for "'),
+          const TextSpan(text: 'wake word "'),
           TextSpan(
             text: _wake,
             style: const TextStyle(
                 color: AppTheme.accent, fontWeight: FontWeight.w600),
           ),
-          const TextSpan(text: '"'),
+          const TextSpan(text: '" is on'),
         ],
       ),
       style:
@@ -336,27 +563,79 @@ class _VoiceScreenState extends State<VoiceScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _fieldLabel('stt engine'),
-          TextField(controller: _sttController, readOnly: true),
-          const SizedBox(height: 14),
-          _fieldLabel('tts voice — 30 voices across 5 regions'),
+          _fieldLabel('speech to text'),
           DropdownButton<String>(
-            value: _selectedVoice,
+            value: _sttEngine,
             isExpanded: true,
             dropdownColor: AppTheme.surface,
             style: const TextStyle(color: AppTheme.text, fontSize: 12),
             items: [
-              for (final v in _voices)
-                DropdownMenuItem(
-                  value: v,
-                  child: Text(
-                    v,
-                    style: const TextStyle(color: AppTheme.text, fontSize: 12),
+              const DropdownMenuItem(
+                value: 'device',
+                child: Text(
+                  'On-device (Google Speech)',
+                  style: TextStyle(color: AppTheme.text, fontSize: 12),
+                ),
+              ),
+              DropdownMenuItem(
+                value: 'assemblyai',
+                child: Text(
+                  _assemblyaiReady
+                      ? 'AssemblyAI Cloud'
+                      : 'AssemblyAI Cloud (not configured)',
+                  style: TextStyle(
+                    color: _assemblyaiReady ? AppTheme.text : AppTheme.dim,
+                    fontSize: 12,
                   ),
                 ),
+              ),
             ],
-            onChanged: _selectVoice,
+            onChanged: (value) {
+              if (value == null) return;
+              setState(() => _sttEngine = value);
+            },
           ),
+          const SizedBox(height: 6),
+          Text(
+            _sttEngine == 'assemblyai'
+                ? 'Records 4 seconds on the phone, sends the clip to the backend and returns the transcript from AssemblyAI.'
+                : 'Speech is recognised on this phone, with no network needed.',
+            style: const TextStyle(fontSize: 11, color: AppTheme.dim, height: 1.4),
+          ),
+          const SizedBox(height: 14),
+          _fieldLabel('text to speech'),
+          if (_voices.isEmpty)
+            const Text(
+              'No English voice is installed on this phone. Install the Google Speech Services voice pack and reopen this screen.',
+              style: TextStyle(fontSize: 11.5, color: AppTheme.amber, height: 1.4),
+            )
+          else ...[
+            DropdownButton<String>(
+              value: _selectedVoice,
+              isExpanded: true,
+              dropdownColor: AppTheme.surface,
+              style: const TextStyle(color: AppTheme.text, fontSize: 12),
+              items: [
+                for (final v in _voices)
+                  DropdownMenuItem(
+                    value: (v['name'] ?? '').toString(),
+                    child: Text(
+                      (v['name'] ?? '').toString(),
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: AppTheme.text, fontSize: 12),
+                    ),
+                  ),
+              ],
+              onChanged: _selectVoice,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              _voiceDetail.isEmpty
+                  ? '${_voices.length} English voices installed on this phone.'
+                  : _voiceDetail,
+              style: const TextStyle(fontSize: 11, color: AppTheme.dim, height: 1.4),
+            ),
+          ],
           const SizedBox(height: 8),
           TermToggle(
             title: 'Voice alerts (TTS)',
@@ -444,13 +723,127 @@ class _VoiceScreenState extends State<VoiceScreen> {
     );
   }
 
+  Widget _agentPanel() {
+    final state = widget.state;
+    final connected = state.agentServers.where((s) => s.connected).toList();
+    return TermPanel(
+      title: 'agent servers',
+      status: connected.isEmpty ? 'none connected' : '${connected.length} live',
+      statusLive: connected.isNotEmpty,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              connected.isEmpty
+                  ? 'Bring your own agent server: opencode, an ACP server for '
+                      'Claude Code or Codex, or an OpenAI-compatible gateway. '
+                      'Add it in Connectors and Vigil will sync its sessions, '
+                      'take voice prompts and read the answer back.'
+                  : 'Say "ask ${connected.first.name} to ..." and Vigil sends it '
+                      'to your server, then summarises the answer out loud.',
+              style: const TextStyle(fontSize: 12, color: AppTheme.dim, height: 1.5),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _agentPrompt,
+              style: TextStyle(
+                  fontFamily: AppTheme.mono, fontSize: 13, color: AppTheme.text),
+              decoration: InputDecoration(
+                hintText: 'ask your agent to ...',
+                isDense: true,
+                fillColor: AppTheme.bg,
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                TermButton(
+                  label: _agentBusy ? 'asking...' : 'ask',
+                  variant: 'primary',
+                  small: true,
+                  onPressed: _agentBusy ? null : _askAgent,
+                ),
+                const SizedBox(width: 10),
+                TermButton(
+                  label: 'sessions',
+                  variant: 'ghost',
+                  small: true,
+                  onPressed: connected.isEmpty
+                      ? null
+                      : () => state.loadAgentSessions(connected.first.connectorId),
+                ),
+              ],
+            ),
+            if (_agentAnswer.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: AppTheme.surface2,
+                  border: Border.all(color: AppTheme.border),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: Text(
+                  _agentAnswer,
+                  style: const TextStyle(fontSize: 12.5, color: AppTheme.text, height: 1.45),
+                ),
+              ),
+            ],
+            if (state.agentSessions.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              for (final session in state.agentSessions.take(6))
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Text(
+                    '${session.id}  ${session.title}',
+                    style: TextStyle(
+                        fontFamily: AppTheme.mono, fontSize: 11.5, color: AppTheme.dim),
+                  ),
+                ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _askAgent() async {
+    final text = _agentPrompt.text.trim();
+    if (text.isEmpty) return;
+    setState(() {
+      _agentBusy = true;
+      _agentAnswer = '';
+    });
+    final answer = await widget.state.askAgent(text);
+    if (!mounted) return;
+    setState(() {
+      _agentBusy = false;
+      _agentAnswer = answer?.spoken ?? 'The agent server did not answer.';
+    });
+    if (answer != null && answer.spoken.isNotEmpty) {
+      await _tts?.speak(answer.spoken);
+    }
+  }
+
   Widget _commandsPanel() {
+    final commands = widget.state.voiceCommands;
     return TermPanel(
       title: 'voice commands',
+      status: commands.isEmpty ? 'no catalogue' : '${commands.length} ready',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (var i = 0; i < _commands.length; i++) ...[
+          if (commands.isEmpty)
+            const Text(
+              'the backend has not sent a command list yet',
+              style: TextStyle(color: AppTheme.dim, fontSize: 11.5),
+            ),
+          for (var i = 0; i < commands.length; i++) ...[
             if (i > 0) const Divider(color: AppTheme.border, height: 1),
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 9),
@@ -458,16 +851,21 @@ class _VoiceScreenState extends State<VoiceScreen> {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Text(
-                    _commands[i].$1,
+                    '"${commands[i].phrase}"',
                     style: TextStyle(
                         fontFamily: AppTheme.mono,
-                        color: AppTheme.accent,
+                        color: commands[i].ready ? AppTheme.accent : AppTheme.dim,
                         fontSize: 11),
                   ),
                   Text(
-                    ' — ${_commands[i].$2}',
+                    ' — ${commands[i].does}',
                     style: const TextStyle(color: AppTheme.dim, fontSize: 11),
                   ),
+                  if (!commands[i].ready && commands[i].hint.isNotEmpty)
+                    Text(
+                      ' (${commands[i].hint})',
+                      style: const TextStyle(color: AppTheme.amber, fontSize: 10.5),
+                    ),
                 ],
               ),
             ),
@@ -476,5 +874,104 @@ class _VoiceScreenState extends State<VoiceScreen> {
       ),
     );
   }
+
+  /// The live answer panel: the backend streams the reply token by token.
+  Widget _streamPanel() {
+    return TermPanel(
+      title: 'ask vigil',
+      status: _streaming ? 'streaming' : 'idle',
+      statusLive: _streaming,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              controller: _streamPrompt,
+              style: TextStyle(
+                  fontFamily: AppTheme.mono, fontSize: 13, color: AppTheme.text),
+              decoration: InputDecoration(
+                hintText: 'ask something...',
+                isDense: true,
+                fillColor: AppTheme.bg,
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                TermButton(
+                  label: _streaming ? '[ streaming... ]' : '[ ask ]',
+                  variant: 'primary',
+                  small: true,
+                  onPressed: _streaming ? null : _askStreaming,
+                ),
+                const SizedBox(width: 10),
+                TermButton(
+                  label: '[ clear ]',
+                  variant: 'ghost',
+                  small: true,
+                  onPressed: _streaming
+                      ? null
+                      : () => setState(() => _streamOutput.clear()),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Container(
+              width: double.infinity,
+              constraints: const BoxConstraints(minHeight: 70),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppTheme.bg,
+                border: Border.all(color: AppTheme.border),
+                borderRadius: BorderRadius.circular(4),
+              ),
+              child: SingleChildScrollView(
+                reverse: true,
+                child: Text(
+                  _streamOutput.text.isEmpty ? 'the answer appears here, token by token' : _streamOutput.text,
+                  style: TextStyle(
+                      fontFamily: AppTheme.mono,
+                      fontSize: 12,
+                      height: 1.5,
+                      color: AppTheme.text),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _askStreaming() async {
+    final prompt = _streamPrompt.text.trim();
+    if (prompt.isEmpty) return;
+    setState(() {
+      _streaming = true;
+      _streamOutput.clear();
+    });
+    await _streamSub?.cancel();
+    _streamSub = widget.state.streamAnswer(prompt).listen(
+      (token) {
+        if (!mounted) return;
+        setState(() => _streamOutput.text += token);
+      },
+      onDone: () {
+        if (!mounted) return;
+        setState(() => _streaming = false);
+      },
+      onError: (e) {
+        if (!mounted) return;
+        setState(() {
+          _streaming = false;
+          _streamOutput.text += '\nerror: $e';
+        });
+      },
+    );
+  }
+
 }
 

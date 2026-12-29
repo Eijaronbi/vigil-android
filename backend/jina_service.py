@@ -10,6 +10,7 @@ JINA_READER_URL = "https://r.jina.ai"
 JINA_SEARCH_URL = "https://s.jina.ai"
 JINA_DEEPSEARCH_URL = "https://deepsearch.jina.ai/v1/chat/completions"
 SERPER_URL = "https://google.serper.dev/search"
+BING_URL = "https://api.bing.microsoft.com/v7.0/search"
 TIMEOUT = 60
 
 
@@ -140,6 +141,31 @@ async def _ddg_search(query: str) -> str | None:
         return None
 
 
+async def _bing_search(query: str) -> str | None:
+    if not settings.bing_api_key:
+        return None
+    try:
+        async with httpx.AsyncClient(timeout=TIMEOUT) as client:
+            resp = await client.get(
+                BING_URL,
+                headers={"Ocp-Apim-Subscription-Key": settings.bing_api_key},
+                params={"q": query, "count": 5, "textDecorations": False},
+            )
+            if resp.status_code != 200:
+                return None
+            data = resp.json()
+            results = []
+            for item in (data.get("webPages") or {}).get("value") or []:
+                results.append({
+                    "title": item.get("name", ""),
+                    "url": item.get("url", ""),
+                    "content": item.get("snippet", ""),
+                })
+            return await _format_results(results)
+    except Exception:
+        return None
+
+
 async def _jina_search(query: str) -> str | None:
     if not settings.jina_api_key:
         return None
@@ -188,6 +214,9 @@ async def fetch_url(url: str) -> str | None:
 
 
 async def search_web(query: str) -> str:
+    result = await _bing_search(query)
+    if result:
+        return result
     result = await _ddg_search(query)
     if result:
         return result

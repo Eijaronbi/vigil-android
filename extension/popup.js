@@ -87,7 +87,7 @@ document.addEventListener("DOMContentLoaded", function () {
   chrome.storage.local.get(
     ["vigil_backend", "vigil_token", "vigil_auto_reply"],
     function (res) {
-      const backend = res.vigil_backend || "http://localhost:8002";
+      const backend = res.vigil_backend || "http://localhost:8000";
       const token = res.vigil_token || "";
       backendInput.value = backend;
       tokenInput.value = token;

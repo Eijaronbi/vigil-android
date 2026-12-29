@@ -1192,6 +1192,45 @@ async def whatsapp_baileys_status(
         return {"state": "unreachable", "detail": str(e)}
 
 
+@router.get("/whatsapp/baileys/qr")
+async def whatsapp_baileys_qr(
+    current_user: User = Depends(get_current_user),
+):
+    """The pairing QR code and phone pairing code for WhatsApp Web.
+
+    The Baileys sidecar owns the session, so the phone asks the backend and
+    the backend asks the sidecar. The image comes back as a data URL the app
+    can render without a second request.
+    """
+    import httpx
+
+    try:
+        async with httpx.AsyncClient(timeout=20) as client:
+            resp = await client.get(
+                f"{settings.wa_bridge_url}/qr", params={"sid": str(current_user.id)}
+            )
+            if resp.status_code != 200:
+                return {
+                    "state": "bridge_error",
+                    "qr_data_url": "",
+                    "pairing_code": "",
+                    "detail": f"bridge returned HTTP {resp.status_code}",
+                }
+            data = resp.json()
+            return {
+                "state": data.get("state") or "waiting_for_scan",
+                "qr_data_url": data.get("qr_data_url") or "",
+                "pairing_code": data.get("pairing_code") or "",
+            }
+    except Exception as e:
+        return {
+            "state": "unreachable",
+            "qr_data_url": "",
+            "pairing_code": "",
+            "detail": str(e),
+        }
+
+
 @router.get("/whatsapp/baileys/messages")
 async def whatsapp_baileys_messages(
     chat: str | None = None,

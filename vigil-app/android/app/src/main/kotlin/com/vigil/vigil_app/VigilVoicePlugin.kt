@@ -4,14 +4,10 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.Manifest
 import android.media.AudioManager
-import android.net.Uri
 import android.os.BatteryManager
-import android.os.Bundle
-import android.provider.Settings
-import android.speech.RecognitionListener
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.view.KeyEvent
@@ -26,27 +22,23 @@ import java.util.UUID
 /**
  * Native TTS + wake word + voice command plugin.
  *
- * Serves MethodChannel("com.vigil/native"). TTS uses android.speech.tts.TextToSpeech;
- * the wake/command listener uses android.speech.SpeechRecognizer and pushes raw
- * transcripts to Dart as `wake_result` events. Barge-in uses the recognizer's
- * onRmsChanged while TTS is speaking, gated like lib/services/barge_in_service.dart
- * (user must be clearly louder than the TTS reference, sustained long enough).
+ * Serves MethodChannel("com.vigil/native"). TTS uses android.speech.tts.TextToSpeech.
+ * The wake/command listener lives in VigilForegroundService so it keeps listening
+ * with the screen off; the service pushes raw transcripts here and they reach
+ * Dart as `wake_result` events. Barge-in uses the recogniser's onRmsChanged while
+ * TTS is speaking, gated like lib/services/barge_in_service.dart (the user must
+ * be clearly louder than the TTS reference, sustained long enough).
  */
 class VigilVoicePlugin :
     FlutterPlugin,
-    MethodChannel.MethodCallHandler,
-    RecognitionListener {
+    MethodChannel.MethodCallHandler {
 
     private lateinit var tts: TextToSpeech
     private lateinit var channel: MethodChannel
     private var context: android.content.Context? = null
-    private var recognizer: SpeechRecognizer? = null
-    private var wakeEnabled = false
 
     private var ttsReferenceRms = DEFAULT_TTS_REFERENCE_RMS
     private var sustainedBargeInMs = 0L
-
-    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
 
     override fun onAttachedToEngine(@NonNull binding: FlutterPlugin.FlutterPluginBinding) {
         context = binding.applicationContext
@@ -70,6 +62,17 @@ class VigilVoicePlugin :
         }
         channel = MethodChannel(binding.binaryMessenger, CHANNEL)
         channel.setMethodCallHandler(this)
+        eventSink = { method, arguments -> emit(method, arguments) }
+        VigilForegroundService.listener = { method, arguments -> onServiceEvent(method, arguments) }
+        VigilNotificationListenerService.listener = object : VigilNotificationListenerService.Listener {
+            override fun onNotification(entry: Map<String, Any>) {
+                emit("notification", entry)
+            }
+
+            override fun onRemoved(key: String) {
+                emit("notification_removed", mapOf("key" to key))
+            }
+        }
     }
 
     override fun onMethodCall(@NonNull call: MethodCall, @NonNull result: Result) {
@@ -122,14 +125,25 @@ class VigilVoicePlugin :
                 result.success(ok)
             }
             "wake_start" -> {
+                val ctx = context
+                if (ctx == null) {
+                    result.success(false)
+                    return
+                }
                 if (call.argument<Boolean>("enabled") ?: true) {
-                    startWakeListener()
+                    if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) !=
+                        PackageManager.PERMISSION_GRANTED
+                    ) {
+                        result.success(false)
+                        return
+                    }
+                    VigilForegroundService.startListening(ctx)
                 } else {
-                    stopWakeListener()
+                    VigilForegroundService.stopListening(ctx)
                 }
                 result.success(true)
             }
-            "wake_enabled" -> result.success(wakeEnabled)
+            "wake_enabled" -> result.success(VigilForegroundService.isListening())
             "set_barge_in_reference" -> {
                 ttsReferenceRms = call.argument<Double>("rms") ?: DEFAULT_TTS_REFERENCE_RMS
                 result.success(true)
@@ -170,17 +184,7 @@ class VigilVoicePlugin :
                     return
                 }
                 val kind = call.argument<String>("kind")
-                val intent = when (kind) {
-                    "notification_access" ->
-                        Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
-                    "overlay" ->
-                        Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${ctx.packageName}"))
-                    "accessibility" ->
-                        Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
-                    "app" ->
-                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}"))
-                    else -> null
-                }
+                val intent = VigilPermissions.open(ctx, kind)
                 if (intent == null) {
                     result.error("unknown_kind", "unknown settings kind: $kind", null)
                     return
@@ -217,6 +221,93 @@ class VigilVoicePlugin :
                 )
                 result.success(true)
             }
+            "media_library_list" -> {
+                val ctx = context ?: run {
+                    result.success(emptyList<Map<String, Any>>())
+                    return
+                }
+                val query = call.argument<String>("query") ?: ""
+                if (!VigilMedia.hasPermission(ctx)) {
+                    result.error(
+                        "permission",
+                        "READ_MEDIA_AUDIO is not granted",
+                        null,
+                    )
+                    return
+                }
+                result.success(VigilMedia.list(ctx, query))
+            }
+            "media_library_play" -> {
+                val ctx = context ?: run {
+                    result.success(false)
+                    return
+                }
+                val title = call.argument<String>("title")
+                if (title != null && title.isNotBlank()) {
+                    result.success(VigilMedia.playTitle(ctx, title))
+                    return
+                }
+                val id = call.argument<Number>("id")?.toLong()
+                if (id == null) {
+                    result.error("missing", "id or title argument required", null)
+                    return
+                }
+                result.success(VigilMedia.playResult(ctx, id))
+            }
+            "media_library_queue" -> {
+                val ctx = context ?: run {
+                    result.success(false)
+                    return
+                }
+                val rows = call.argument<List<Map<String, Any>>>("tracks") ?: emptyList()
+                val start = call.argument<Number>("index")?.toInt() ?: 0
+                result.success(VigilMedia.playQueue(ctx, rows, start))
+            }
+            "media_library_next" -> {
+                val ctx = context ?: run {
+                    result.success(false)
+                    return
+                }
+                result.success(VigilMedia.next(ctx))
+            }
+            "media_library_previous" -> {
+                val ctx = context ?: run {
+                    result.success(false)
+                    return
+                }
+                result.success(VigilMedia.previous(ctx))
+            }
+            "media_library_pause" -> result.success(VigilMedia.pause())
+            "media_library_resume" -> result.success(VigilMedia.resume())
+            "media_library_seek" -> {
+                val seconds = call.argument<Number>("seconds")?.toInt() ?: 0
+                result.success(VigilMedia.seek(seconds))
+            }
+            "media_library_status" -> result.success(VigilMedia.status())
+            "media_library_stop" -> {
+                VigilMedia.stop()
+                result.success(true)
+            }
+            "audio_record_start" -> {
+                val ctx = context ?: run {
+                    result.error("no_context", "no Android context", null)
+                    return
+                }
+                try {
+                    result.success(VigilMedia.recordStart(ctx))
+                } catch (e: Exception) {
+                    result.error("record_failed", e.message ?: "could not start recording", null)
+                }
+            }
+            "audio_record_stop" -> result.success(VigilMedia.recordStop())
+            "audio_play_file" -> {
+                val path = call.argument<String>("path") ?: ""
+                result.success(VigilMedia.playFile(path))
+            }
+            "audio_stop" -> {
+                VigilMedia.stop()
+                result.success(true)
+            }
             "clipboard_write" -> {
                 val ctx = context ?: run {
                     result.success(false)
@@ -238,46 +329,244 @@ class VigilVoicePlugin :
                     ?.getItemAt(0)?.coerceToText(ctx)
                 result.success(text)
             }
+            "media_seek" -> {
+                val ctx = context
+                val seconds = call.argument<Int>("seconds") ?: 0
+                result.success(ctx?.let { VigilDeviceCapabilities.mediaSeek(it, seconds) } ?: false)
+            }
+            "media_position" -> {
+                val ctx = context
+                val position = ctx?.let { VigilDeviceCapabilities.mediaPosition(it) }
+                result.success(position?.toInt())
+            }
+            "battery_level" -> {
+                val ctx = context
+                result.success(ctx?.let { VigilDeviceCapabilities.batteryLevel(it) } ?: 0)
+            }
             "battery" -> {
                 val bm = context?.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
                 result.success(bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY))
             }
             "a11y_read" -> result.success(VigilAccessibilityService.lastScreenText)
+            "check_setting" -> {
+                val ctx = context
+                if (ctx == null) {
+                    result.success(false)
+                    return
+                }
+                val kind = call.argument<String>("kind")
+                result.success(VigilPermissions.check(ctx, kind))
+            }
+            "torch_set" -> {
+                val ctx = context
+                if (ctx == null) {
+                    result.success(false)
+                    return
+                }
+                val on = call.argument<Boolean>("on") ?: false
+                result.success(VigilDeviceCapabilities.torchSet(ctx, on))
+            }
+            "torch_available" -> {
+                val ctx = context
+                result.success(ctx != null && VigilDeviceCapabilities.torchAvailable(ctx))
+            }
+            "volume_get" -> {
+                val ctx = context
+                result.success(ctx?.let { VigilDeviceCapabilities.volumeGet(it) } ?: 0)
+            }
+            "volume_max" -> {
+                val ctx = context
+                result.success(ctx?.let { VigilDeviceCapabilities.volumeMax(it) } ?: 0)
+            }
+            "volume_set" -> {
+                val ctx = context
+                val level = call.argument<Int>("level")
+                if (ctx == null || level == null) {
+                    result.error("missing", "level argument required", null)
+                    return
+                }
+                result.success(VigilDeviceCapabilities.volumeSet(ctx, level))
+            }
+            "volume_up" -> {
+                val ctx = context
+                result.success(ctx?.let { VigilDeviceCapabilities.volumeAdjust(it, 1) } ?: 0)
+            }
+            "volume_down" -> {
+                val ctx = context
+                result.success(ctx?.let { VigilDeviceCapabilities.volumeAdjust(it, -1) } ?: 0)
+            }
+            "volume_duck" -> {
+                val ctx = context
+                result.success(ctx?.let { VigilDeviceCapabilities.volumeDuck(it) } ?: 0)
+            }
+            "media_previous" -> {
+                val ctx = context
+                if (ctx == null) {
+                    result.success(false)
+                    return
+                }
+                VigilDeviceCapabilities.mediaPrevious(ctx)
+                result.success(true)
+            }
+            "launch_app_label" -> {
+                val ctx = context
+                val label = call.argument<String>("label")
+                if (ctx == null || label.isNullOrEmpty()) {
+                    result.error("missing", "label argument required", null)
+                    return
+                }
+                val intent = VigilDeviceCapabilities.launchIntentByLabel(ctx, label)
+                if (intent == null) {
+                    result.error("app_not_found", "no app matched label: $label", null)
+                    return
+                }
+                ctx.startActivity(intent)
+                result.success(true)
+            }
+            "app_list" -> {
+                val ctx = context
+                result.success(ctx?.let { VigilDeviceCapabilities.appLabels(it) } ?: emptyList<Map<String, Any>>())
+            }
+            "contact_search" -> {
+                val ctx = context
+                val query = call.argument<String>("query")
+                if (ctx == null || query.isNullOrEmpty()) {
+                    result.error("missing", "query argument required", null)
+                    return
+                }
+                result.success(VigilDeviceCapabilities.searchContacts(ctx, query))
+            }
+            "call_place" -> {
+                val ctx = context
+                val number = call.argument<String>("number")
+                if (ctx == null || number.isNullOrEmpty()) {
+                    result.error("missing", "number argument required", null)
+                    return
+                }
+                result.success(VigilDeviceCapabilities.placeCall(ctx, number))
+            }
+            "call_answer" -> {
+                val ctx = context
+                result.success(ctx?.let { VigilDeviceCapabilities.answerCall(it) } ?: mapOf("ok" to false, "reason" to "no_context"))
+            }
+            "call_request_dialer" -> {
+                val ctx = context
+                result.success(ctx?.let { VigilDeviceCapabilities.requestDialerRole(it) } ?: false)
+            }
+            "call_state" -> {
+                val ctx = context
+                result.success(ctx?.let { VigilDeviceCapabilities.callState(it) } ?: "unknown")
+            }
+            "caller_name" -> {
+                val ctx = context
+                val number = call.argument<String>("number")
+                if (ctx == null || number.isNullOrEmpty()) {
+                    result.success(null)
+                    return
+                }
+                result.success(VigilDeviceCapabilities.contactNameForNumber(ctx, number))
+            }
+            "screen_text" -> result.success(VigilAccessibilityService.readScreen())
+            "screen_nodes" -> result.success(VigilAccessibilityService.nodes())
+            "agent_start" -> {
+                VigilAccessibilityService.startAgentSession()
+                result.success(true)
+            }
+            "agent_stop" -> {
+                VigilAccessibilityService.stopAgentSession()
+                result.success(true)
+            }
+            "agent_open_app" -> {
+                val label = call.argument<String>("label")
+                if (label.isNullOrEmpty()) {
+                    result.error("missing", "label argument required", null)
+                    return
+                }
+                result.success(VigilAccessibilityService.openApp(label))
+            }
+            "agent_tap" -> {
+                val query = call.argument<String>("query")
+                if (query.isNullOrEmpty()) {
+                    result.error("missing", "query argument required", null)
+                    return
+                }
+                result.success(VigilAccessibilityService.tapText(query))
+            }
+            "agent_type" -> {
+                val text = call.argument<String>("text")
+                if (text.isNullOrEmpty()) {
+                    result.error("missing", "text argument required", null)
+                    return
+                }
+                result.success(VigilAccessibilityService.typeText(text))
+            }
+            "agent_scroll" -> {
+                val direction = call.argument<String>("direction") ?: "down"
+                val slow = call.argument<Boolean>("slow") ?: false
+                result.success(VigilAccessibilityService.scroll(direction, slow))
+            }
+            "agent_observe" -> result.success(VigilAccessibilityService.observe())
+            "agent_send_message" -> {
+                val text = call.argument<String>("text")
+                if (text.isNullOrEmpty()) {
+                    result.error("missing", "text argument required", null)
+                    return
+                }
+                result.success(VigilAccessibilityService.sendMessage(text))
+            }
+            "foreground_start" -> {
+                val ctx = context
+                if (ctx == null) {
+                    result.success(false)
+                    return
+                }
+                val text = call.argument<String>("text") ?: "Vigil is listening"
+                VigilForegroundService.start(ctx, text)
+                result.success(true)
+            }
+            "foreground_stop" -> {
+                val ctx = context
+                if (ctx == null) {
+                    result.success(false)
+                    return
+                }
+                VigilForegroundService.stop(ctx)
+                result.success(true)
+            }
+            "notification_access_state" -> result.success(VigilNotificationListenerService.connected())
+            "notification_list" -> result.success(VigilNotificationListenerService.recentNotifications)
+            "notification_reply" -> {
+                val ctx = context
+                val key = call.argument<String>("key")
+                val text = call.argument<String>("text")
+                if (ctx == null || key.isNullOrEmpty() || text.isNullOrEmpty()) {
+                    result.success(false)
+                    return
+                }
+                result.success(VigilNotificationListenerService.reply(ctx, key, text))
+            }
             else -> result.notImplemented()
         }
     }
 
-    private fun startWakeListener() {
-        val ctx = context ?: return
-        if (recognizer != null) return
-        val sr = SpeechRecognizer.createSpeechRecognizer(ctx)
-        sr.setRecognitionListener(this)
-        recognizer = sr
-        wakeEnabled = true
-        startRecognition()
-    }
-
-    private fun startRecognition() {
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.US.toLanguageTag())
-            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+    private fun onServiceEvent(method: String, arguments: Any?) {
+        if (method == "rms") {
+            val rms = (arguments as? Map<*, *>)?.get("rms") as? Float ?: 0f
+            if (tts.isSpeaking) {
+                val threshold = ttsReferenceRms * BARGE_IN_RATIO
+                sustainedBargeInMs =
+                    if (rms > threshold) sustainedBargeInMs + BARGE_IN_FRAME_MS else 0L
+                if (sustainedBargeInMs >= BARGE_IN_MIN_SUSTAINED_MS) {
+                    sustainedBargeInMs = 0L
+                    tts.stop()
+                    emit("barge_in", mapOf("interrupted" to true))
+                }
+            } else {
+                sustainedBargeInMs = 0L
+            }
+            return
         }
-        try {
-            recognizer?.startListening(intent)
-        } catch (_: IllegalStateException) {
-            // SpeechRecognizer throws when restarted too quickly; retry shortly.
-            mainHandler.postDelayed({ startRecognition() }, RECOGNITION_RESTART_DELAY_MS)
-        }
-    }
-
-    private fun stopWakeListener() {
-        recognizer?.stopListening()
-        recognizer?.destroy()
-        recognizer = null
-        wakeEnabled = false
-        sustainedBargeInMs = 0L
+        emit(method, arguments)
     }
 
     private fun emit(method: String, arguments: Any?) {
@@ -288,62 +577,10 @@ class VigilVoicePlugin :
         }
     }
 
-    // --- RecognitionListener ---
-
-    override fun onReadyForSpeech(params: Bundle?) {}
-
-    override fun onBeginningOfSpeech() {}
-
-    override fun onRmsChanged(rms: Float) {
-        if (tts.isSpeaking) {
-            val threshold = ttsReferenceRms * BARGE_IN_RATIO
-            sustainedBargeInMs =
-                if (rms > threshold) sustainedBargeInMs + BARGE_IN_FRAME_MS else 0L
-            if (sustainedBargeInMs >= BARGE_IN_MIN_SUSTAINED_MS) {
-                sustainedBargeInMs = 0L
-                tts.stop()
-                emit("barge_in", mapOf("interrupted" to true))
-            }
-        } else {
-            sustainedBargeInMs = 0L
-        }
-    }
-
-    override fun onBufferReceived(buffer: ByteArray?) {}
-
-    override fun onEndOfSpeech() {}
-
-    override fun onError(error: Int) {
-        emit("wake_error", mapOf("code" to error))
-        if (wakeEnabled) startRecognition()
-    }
-
-    override fun onResults(results: Bundle?) {
-        bestTranscript(results)?.let { text ->
-            if (text.isNotEmpty()) {
-                emit("wake_result", mapOf("text" to text, "partial" to false))
-            }
-        }
-        if (wakeEnabled) startRecognition()
-    }
-
-    override fun onPartialResults(partialResults: Bundle?) {
-        bestTranscript(partialResults)?.let { text ->
-            if (text.isNotEmpty()) {
-                emit("wake_result", mapOf("text" to text, "partial" to true))
-            }
-        }
-    }
-
-    override fun onEvent(eventType: Int, params: Bundle?) {}
-
-    private fun bestTranscript(bundle: Bundle?): String? {
-        val list = bundle?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-        return list?.firstOrNull()
-    }
-
     override fun onDetachedFromEngine(@NonNull binding: FlutterPlugin.FlutterPluginBinding) {
-        stopWakeListener()
+        VigilForegroundService.listener = null
+        eventSink = null
+        VigilNotificationListenerService.listener = null
         channel.setMethodCallHandler(null)
         tts.stop()
         tts.shutdown()
@@ -352,11 +589,13 @@ class VigilVoicePlugin :
 
     companion object {
         private const val CHANNEL = "com.vigil/native"
+
+        @Volatile
+        var eventSink: ((String, Any?) -> Unit)? = null
         private const val BARGE_IN_RATIO = 3.0
         private const val BARGE_IN_MIN_SUSTAINED_MS = 200L
         private const val BARGE_IN_FRAME_MS = 50L
         private const val DEFAULT_TTS_REFERENCE_RMS = 10.0
-        private const val RECOGNITION_RESTART_DELAY_MS = 250L
     }
 }
 

@@ -8,6 +8,7 @@ import 'package:vigil_app/screens/dashboard_screen.dart';
 import 'package:vigil_app/screens/messages_screen.dart';
 import 'package:vigil_app/services/auth_service.dart';
 import 'package:vigil_app/state/app_state.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 const bool runLive = bool.fromEnvironment('VIGIL_RUN_LIVE_TESTS');
 const String baseUrl = String.fromEnvironment(
@@ -20,6 +21,7 @@ const String demoPassword = 'VigilDemo!2026';
 class _RealHttpOverrides extends HttpOverrides {}
 
 void main() {
+  SharedPreferences.setMockInitialValues({});
   setUpAll(() {
     HttpOverrides.global = _RealHttpOverrides();
   });

@@ -9,31 +9,39 @@ class DashboardScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final liveCount = state.connectors.where((c) => c.isConnected).length;
-    final highCount =
-        state.messages.where((m) => (m.score ?? 0) >= 7).length;
+    final liveCount = state.statInt('sources_live');
+    final totalSources = state.statInt('sources_total');
+    final connectorCount = state.connectors.length;
+    final connectedConnectors =
+        state.connectors.where((c) => c.isConnected).length;
+    final messagesLastHour = state.statInt('messages_last_hour');
+    final highLastHour = state.statInt('high_importance_last_hour');
     final liveConnectors =
         state.connectors.where((c) => c.isConnected).toList();
+    final totalSourcesLabel = totalSources > 0 ? totalSources : connectorCount;
+    final online = liveCount > 0 || connectedConnectors > 0;
+
     return Scaffold(
       backgroundColor: AppTheme.bg,
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          const TermHeader('overview', kicker: 'all channels · streaming'),
+          TermHeader('overview',
+              kicker: online ? 'connected · streaming' : 'not connected yet'),
           const SizedBox(height: 4),
           Row(children: [
             Expanded(
               child: TermStatCard(
                 label: 'status',
-                value: liveCount > 0 ? 'ONLINE' : 'STANDBY',
-                valueColor: liveCount > 0 ? AppTheme.accent : AppTheme.dim,
+                value: online ? 'ONLINE' : 'STANDBY',
+                valueColor: online ? AppTheme.accent : AppTheme.dim,
               ),
             ),
             const SizedBox(width: 8),
             Expanded(
               child: TermStatCard(
                 label: 'messages / hr',
-                value: '${state.messages.length}',
+                value: '$messagesLastHour',
               ),
             ),
           ]),
@@ -42,7 +50,7 @@ class DashboardScreen extends StatelessWidget {
             Expanded(
               child: TermStatCard(
                 label: 'high importance',
-                value: '$highCount',
+                value: '$highLastHour',
                 valueColor: AppTheme.amber,
               ),
             ),
@@ -50,18 +58,22 @@ class DashboardScreen extends StatelessWidget {
             Expanded(
               child: TermStatCard(
                 label: 'sources live',
-                value: '$liveCount/9',
+                value: '$liveCount/$totalSourcesLabel',
               ),
             ),
           ]),
           const SizedBox(height: 16),
           TermPanel(
             title: 'LIVE FEED',
-            status: 'streaming',
-            statusLive: true,
+            status: state.isLive ? 'streaming' : 'idle',
+            statusLive: state.isLive,
             child: state.feed.isEmpty
-                ? const Text('—',
-                    style: TextStyle(color: AppTheme.dim))
+                ? Text(
+                    state.isLive
+                        ? 'Waiting for the first message.'
+                        : 'Not connected to the backend yet.',
+                    style: const TextStyle(color: AppTheme.dim, fontSize: 11.5),
+                  )
                 : Column(
                     children: [
                       for (final f in state.feed)
@@ -77,22 +89,49 @@ class DashboardScreen extends StatelessWidget {
                   ),
           ),
           const SizedBox(height: 16),
-          const TermPanel(
+          TermPanel(
             title: 'LAST COMMAND',
-            child: Row(children: [
-              Text('\$ ', style: TextStyle(color: AppTheme.accent)),
-              Expanded(
-                child: Text('check sales group --today',
-                    style: AppTheme.textStyle),
-              ),
-            ]),
+            child: state.lastCommand.isEmpty
+                ? const Text(
+                    'Nothing said yet. Use the Voice or Music tab.',
+                    style: TextStyle(color: AppTheme.dim, fontSize: 11.5),
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(children: [
+                        Text('\$ ', style: TextStyle(color: AppTheme.accent)),
+                        Expanded(
+                          child: Text(state.lastCommand,
+                              style: AppTheme.textStyle),
+                        ),
+                      ]),
+                      if (state.lastReply.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          '→ ${state.lastReply}',
+                          style: TextStyle(
+                              color: AppTheme.accent,
+                              fontFamily: AppTheme.mono,
+                              fontSize: 12),
+                        ),
+                      ],
+                    ],
+                  ),
           ),
           const SizedBox(height: 16),
           TermPanel(
             title: 'SOURCES',
+            status: liveConnectors.isEmpty
+                ? 'none'
+                : '${liveConnectors.length} live',
             child: liveConnectors.isEmpty
-                ? const Text('no live sources',
-                    style: TextStyle(color: AppTheme.dim))
+                ? Text(
+                    totalSources > 0
+                        ? 'No source has sent a message in the last hour.'
+                        : 'No source is connected. Add one in the Links tab.',
+                    style: const TextStyle(color: AppTheme.dim, fontSize: 11.5),
+                  )
                 : Column(
                     children: [
                       for (final c in liveConnectors)
@@ -118,4 +157,3 @@ class DashboardScreen extends StatelessWidget {
   String _fmtTime(DateTime d) =>
       '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
 }
-

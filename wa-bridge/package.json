@@ -4,6 +4,7 @@
   "private": true,
   "description": "Baileys WhatsApp device-link sidecar for VIGIL. Mimics human behavior (typing, delays, rate-limit) and stores the login session like WhatsApp Web.",
   "main": "src/server.js",
+  "type": "module",
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js"

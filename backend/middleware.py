@@ -17,6 +17,21 @@ AUTH_FAILURES: dict[str, list[float]] = {}
 AUTH_FAIL_LIMIT = 5
 AUTH_FAIL_WINDOW = 300
 
+# Sign-in budgets. Free access is the cheapest way in, so it gets the
+# tightest budget: a phone that cannot prove who it is may not open session
+# after session. Clerk proves identity first, so it gets more room.
+AUTH_ENDPOINT_LIMITS: dict[str, tuple[int, int]] = {
+    "/api/auth/free": (settings.rate_limit_free_auth, AUTH_FAIL_WINDOW),
+    "/api/auth/clerk": (settings.rate_limit_clerk_auth, AUTH_FAIL_WINDOW),
+    "/api/auth/login": (settings.rate_limit_clerk_auth, AUTH_FAIL_WINDOW),
+    "/api/auth/register": (settings.rate_limit_free_auth, 3600),
+    "/api/auth/admin-login": (settings.rate_limit_admin_auth, AUTH_FAIL_WINDOW),
+    "/api/auth/google": (settings.rate_limit_clerk_auth, AUTH_FAIL_WINDOW),
+    "/api/auth/github": (settings.rate_limit_clerk_auth, AUTH_FAIL_WINDOW),
+}
+
+AUTH_REQUESTS: dict[str, list[float]] = {}
+
 _redis_client = None
 _redis_checked = False
 
@@ -60,6 +75,19 @@ def _scope(path: str) -> str:
     if path.startswith("/api/messages"):
         return "ingest"
     return "default"
+
+
+def _is_admin_request(request: Request) -> bool:
+    """True when the caller carries a valid admin token."""
+    auth = request.headers.get("Authorization", "")
+    if not auth.startswith("Bearer "):
+        return False
+    try:
+        from backend.routers.auth import decode_token
+
+        return decode_token(auth[7:]).get("role") == "admin"
+    except Exception:
+        return False
 
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
@@ -130,6 +158,47 @@ def check_auth_rate_limit(client: str) -> bool:
     return len(failures) < AUTH_FAIL_LIMIT
 
 
+def auth_endpoint_budget(path: str) -> tuple[int, int] | None:
+    """The request budget for one sign-in path."""
+    return AUTH_ENDPOINT_LIMITS.get(path)
+
+
+def check_auth_endpoint_limit(path: str, client: str) -> tuple[bool, int]:
+    """Hold a sign-in path inside its budget.
+
+    Returns whether the request may go through and, when it may not, how many
+    seconds the caller has to wait. Redis keeps the budget shared across
+    instances; without Redis the in-process counter is used.
+    """
+    budget = auth_endpoint_budget(path)
+    if budget is None:
+        return True, 0
+    limit, window = budget
+    redis = _redis()
+    if redis is not None:
+        try:
+            bucket = int(time.time() // window)
+            key = f"vigil:authreq:{path}:{client}:{bucket}"
+            count = redis.incr(key)
+            if count == 1:
+                redis.expire(key, window + 1)
+            if count > limit:
+                return False, window - int(time.time() % window)
+            return True, 0
+        except Exception:
+            log.warning("redis auth rate limit failed; using in-process limiter")
+
+    now = time.time()
+    timestamps = AUTH_REQUESTS.get(f"{path}:{client}", [])
+    timestamps = [t for t in timestamps if now - t < window]
+    if len(timestamps) >= limit:
+        retry = int(window - (now % window)) or window
+        return False, retry
+    timestamps.append(now)
+    AUTH_REQUESTS[f"{path}:{client}"] = timestamps
+    return True, 0
+
+
 def record_auth_failure(client: str):
     AUTH_FAILURES.setdefault(client, []).append(time.time())
 
@@ -196,7 +265,11 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         limit = _limit_for(path)
         window = RATE_WINDOW
         bucket = int(time.time() // window)
-        key = f"vigil:rl:{_scope(path)}:{client}:{bucket}"
+        scope = _scope(path)
+        if scope == "llm" and _is_admin_request(request):
+            limit = settings.rate_limit_admin
+            scope = "admin"
+        key = f"vigil:rl:{scope}:{client}:{bucket}"
         redis = _redis()
         if redis is not None:
             try:
