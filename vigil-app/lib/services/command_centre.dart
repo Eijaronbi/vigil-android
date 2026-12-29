@@ -592,7 +592,42 @@ class CommandCentre {
           detail: {'action': 'contact_search', 'query': who},
         );
       }
-      final match = contacts.first;
+
+      // Rank by the matcher score, and when the top two are close the caller is
+      // asked which one they meant rather than guessing at a wrong number.
+      double scoreOf(Map<String, dynamic> c) {
+        final raw = c['score'];
+        if (raw is num) return raw.toDouble();
+        return 0;
+      }
+
+      final ranked = [...contacts]..sort((a, b) => scoreOf(b).compareTo(scoreOf(a)));
+      final top = ranked.first;
+      final ambiguous = ranked.length > 1 &&
+          (scoreOf(ranked[1]) - scoreOf(top)).abs() < 0.75;
+
+      if (ambiguous) {
+        final names = ranked
+            .take(3)
+            .map((c) => (c['name'] ?? '').toString())
+            .where((n) => n.isNotEmpty)
+            .toList();
+        // Ask once which contact was meant instead of dialling a guess.
+        return CommandResult(
+          outcome: CommandOutcome.needsConfirm,
+          spoken: 'Which ${names.join(", ")}?',
+          mode: 'device',
+          needsConfirm: true,
+          confirmLabel: 'Pick a contact',
+          detail: {
+            'action': 'contact_candidates',
+            'query': who,
+            'candidates': names,
+          },
+        );
+      }
+
+      final match = top;
       final number = (match['number'] ?? '').toString();
       final name = (match['name'] ?? who).toString();
       return CommandResult(

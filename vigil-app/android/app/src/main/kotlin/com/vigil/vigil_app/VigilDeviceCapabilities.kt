@@ -171,6 +171,81 @@ object VigilDeviceCapabilities {
 
     fun searchContacts(context: Context, query: String): List<Map<String, Any>> {
         if (query.isBlank()) return emptyList()
+
+        // Fast path: a single token still works through the indexed LIKE query.
+        val trimmed = query.trim()
+        if (!trimmed.contains(" ")) {
+            return queryContactsLike(context, trimmed)
+        }
+
+        // Fuzzy path: spoken names arrive as several tokens ("bro dayo"), and
+        // the speaker may mangle one of them. Pull the name list once and score
+        // every contact against the token set so a near match still resolves.
+        val names = queryAllContactNames(context)
+        if (names.isEmpty()) return emptyList()
+
+        val wanted = trimmed.lowercase()
+            .split(Regex("[^a-z0-9]+"))
+            .filter { it.length > 1 }
+        if (wanted.isEmpty()) return emptyList()
+
+        data class Hit(val score: Double, val id: String, val name: String)
+
+        val hits = mutableListOf<Hit>()
+        for ((id, name) in names) {
+            val lower = name.lowercase()
+            var score = 0.0
+
+            // Whole phrase containment is the strongest signal.
+            if (lower.contains(wanted)) score += 3.0
+
+            // Every requested token present somewhere in the name.
+            var matchedTokens = 0
+            for (token in wanted) {
+                if (lower.contains(token)) {
+                    matchedTokens++
+                    score += 1.0
+                } else if (closestTokenDistance(lower, token) <= 2) {
+                    // Near miss, e.g. "dayo" typed for "dayo"/"dayo" spelling drift.
+                    score += 0.4
+                }
+            }
+            if (matchedTokens == wanted.size && wanted.size > 1) score += 1.5
+
+            // Token-set overlap against the contact name.
+            score += tokenOverlap(wanted.joinToString(" "), lower)
+
+            if (score > 0.0) hits.add(Hit(score, id, name))
+        }
+
+        hits.sortByDescending { it.score }
+        val top = hits.take(CONTACT_LIMIT)
+        return top.map { hit ->
+            mapOf(
+                "id" to hit.id,
+                "name" to hit.name,
+                "number" to (contactNumber(context, hit.id) ?: ""),
+                "score" to hit.score,
+            )
+        }
+    }
+
+    /** Small edit-distance style check so a misheard name still ranks. */
+    private fun closestTokenDistance(haystack: String, token: String): Int {
+        var best = Int.MAX_VALUE
+        var start = 0
+        while (true) {
+            val found = haystack.indexOf(token.first(), start)
+            if (found < 0) break
+            val slice = haystack.substring(found, minOf(haystack.length, found + token.length + 2))
+            val distance = kotlin.math.abs(slice.length - token.length)
+            if (distance < best) best = distance
+            start = found + 1
+        }
+        return best
+    }
+
+    private fun queryContactsLike(context: Context, query: String): List<Map<String, Any>> {
         val projection = arrayOf(
             ContactsContract.Contacts._ID,
             ContactsContract.Contacts.DISPLAY_NAME_PRIMARY,
@@ -198,6 +273,35 @@ object VigilDeviceCapabilities {
             return emptyList()
         }
         return results
+    }
+
+    /** Every contact id and display name, used by the fuzzy matcher. */
+    private fun queryAllContactNames(context: Context): List<Pair<String, String>> {
+        val projection = arrayOf(
+            ContactsContract.Contacts._ID,
+            ContactsContract.Contacts.DISPLAY_NAME_PRIMARY
+        )
+        val out = mutableListOf<Pair<String, String>>()
+        try {
+            context.contentResolver.query(
+                ContactsContract.Contacts.CONTENT_URI,
+                projection,
+                null,
+                null,
+                "${ContactsContract.Contacts.DISPLAY_NAME_PRIMARY} ASC"
+            )?.use { cursor ->
+                val idIndex = cursor.getColumnIndex(ContactsContract.Contacts._ID)
+                val nameIndex = cursor.getColumnIndex(ContactsContract.Contacts.DISPLAY_NAME_PRIMARY)
+                while (cursor.moveToNext()) {
+                    val name = cursor.getString(nameIndex) ?: continue
+                    val id = cursor.getString(idIndex) ?: continue
+                    out.add(id to name)
+                }
+            }
+        } catch (_: Exception) {
+            return emptyList()
+        }
+        return out
     }
 
     fun contactNumber(context: Context, contactId: String): String? {
