@@ -45,6 +45,8 @@ class Settings(BaseSettings):
     # The fast model for anything a person is waiting for: routing, planning,
     # chat. Measured around one second on the free tier.
     nvidia_fast_model: str = "nvidia/nemotron-3.5-bolt-e4b"
+    # Assistant model used for interpretation and planning on the same key.
+    nvidia_assistant_model: str = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"
     nvidia_fast_timeout_ms: int = 45000
     nvidia_deep_timeout_ms: int = 150000
     importance_threshold: int = 6

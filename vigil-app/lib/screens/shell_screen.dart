@@ -355,7 +355,9 @@ class _BottomNav extends StatelessWidget {
       child: SafeArea(
         top: false,
         child: SizedBox(
-          height: compact ? 60 : 58,
+          // Taller bar so the icons and labels stay legible and each column
+          // clears the 48dp minimum touch target.
+          height: compact ? 74 : 72,
           child: Row(
             children: [
               for (var i = 0; i < labels.length; i++)
@@ -392,33 +394,54 @@ class _NavItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = active ? AppTheme.accent : AppTheme.dim;
-    return InkWell(
-      onTap: onTap,
-      child: Container(
-        color: active ? AppTheme.accentDim : Colors.transparent,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, size: compact ? 17 : 19, color: color),
-            SizedBox(height: compact ? 2 : 3),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 2),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  style: TextStyle(
-                    color: color,
-                    fontFamily: AppTheme.mono,
-                    fontSize: compact ? 8.5 : 10,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: compact ? 0.1 : 0.4,
+    return Semantics(
+      button: true,
+      selected: active,
+      label: label,
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          // One decoration only: a Container cannot take both `color` and
+          // `decoration`, and passing both throws and drops the whole nav row.
+          decoration: BoxDecoration(
+            color: active ? AppTheme.accentDim : Colors.transparent,
+            // Active tab gets a top accent rule so the current page is obvious
+            // at a glance instead of relying on colour alone.
+            border: active
+                ? const Border(top: BorderSide(color: AppTheme.accent, width: 3))
+                : null,
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                icon,
+                // Larger icons: 24dp normal, 22dp when six labels crowd the row.
+                size: compact ? 22 : 24,
+                color: color,
+              ),
+              SizedBox(height: compact ? 3 : 4),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 3),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    style: TextStyle(
+                      color: color,
+                      fontFamily: AppTheme.mono,
+                      // Was 8.5-10px, which is unreadable on a phone.
+                      fontSize: compact ? 11 : 12.5,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: compact ? 0.2 : 0.5,
+                      height: 1.1,
+                    ),
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

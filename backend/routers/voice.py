@@ -921,23 +921,45 @@ ASSEMBLYAI_SYNC_MODEL = "universal-3-6-pro"
 async def voice_engines(_: int = Depends(get_current_user)) -> dict[str, Any]:
     """The speech engines the phone can use, and what is actually wired."""
     return {
+        # AssemblyAI is the primary engine. On-device Google speech is only
+        # advertised as the offline fallback when no key is configured.
         "stt": [
             {
-                "id": "device",
-                "label": "On-device (Google Speech)",
-                "detail": "runs on the phone, works with no network",
+                "id": "assemblyai",
+                "label": "AssemblyAI Cloud (default)",
+                "detail": "cloud transcription, best with noise and accents",
+                "available": bool(settings.assemblyai_api_key),
             },
             {
-                "id": "assemblyai",
-                "label": "AssemblyAI Cloud",
-                "detail": "cloud transcription, best with noise and accents",
+                "id": "device",
+                "label": "On-device (offline fallback)",
+                "detail": "runs on the phone, works with no network",
             },
         ],
         "tts": {
-            "engine": "device",
-            "detail": "Android neural TTS, English voices selected in the app",
+            "engine": "assemblyai" if settings.assemblyai_api_key else "device",
+            "detail": (
+                "AssemblyAI speech"
+                if settings.assemblyai_api_key
+                else "On-device fallback TTS (no AssemblyAI key configured)"
+            ),
+            "assemblyai_available": bool(settings.assemblyai_api_key),
         },
         "assemblyai_configured": bool(settings.assemblyai_api_key),
+        # Provider order used for interpretation and planning.
+        "llm_providers": [
+            {"id": "nvidia", "model": settings.nvidia_model, "role": "primary"},
+            {
+                "id": "nvidia-fast",
+                "model": settings.nvidia_fast_model,
+                "role": "router",
+            },
+            {
+                "id": "nvidia-assistant",
+                "model": settings.nvidia_assistant_model,
+                "role": "assistant",
+            },
+        ],
     }
 
 
