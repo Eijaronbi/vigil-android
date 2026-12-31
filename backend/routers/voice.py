@@ -20,7 +20,7 @@ from typing import Any
 
 import asyncio
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 from backend.config import settings
@@ -915,6 +915,10 @@ async def interpret(
 ASSEMBLYAI_BASE = "https://api.assemblyai.com/v2"
 ASSEMBLYAI_SYNC_BASE = "https://sync.assemblyai.com/v1"
 ASSEMBLYAI_SYNC_MODEL = "universal-3-6-pro"
+# AssemblyAI text-to-speech lives on its own host, not api.assemblyai.com.
+ASSEMBLYAI_TTS_BASE = "https://tts.us.assemblyai.com/v1/speech"
+ASSEMBLYAI_TTS_VOICE = "aai-montgomery"
+ASSEMBLYAI_TTS_CONTAINER = "wav"
 
 
 @router.get("/engines")
@@ -1059,3 +1063,75 @@ async def stt(
     except httpx.HTTPError as exc:
         log.warning("assemblyai stt failed: %s", exc)
         raise HTTPException(status_code=502, detail="assemblyai request failed") from exc
+
+
+@router.post("/tts")
+async def tts(
+    request: Request,
+    current_user: User = Depends(get_current_user),
+) -> Response:
+    """Cloud text-to-speech (AssemblyAI).
+
+    Returns a WAV body so the phone can play it through its own media player.
+    The provider key stays on the server and is never shipped to the app. When
+    no key is configured the app falls back to on-device speech.
+    """
+    key = settings.assemblyai_api_key
+    if not key:
+        raise HTTPException(status_code=503, detail="cloud TTS not configured")
+
+    raw = await request.body()
+    try:
+        body = json.loads(raw.decode("utf-8")) if raw else {}
+    except Exception:
+        body = {}
+
+    text = (body.get("text") or "").strip()
+    if not text:
+        raise HTTPException(status_code=400, detail="text required")
+    if len(text) > MAX_TTS_CHARS:
+        text = text[:MAX_TTS_CHARS]
+
+    payload = {
+        "text": text,
+        "voice_id": body.get("voice_id") or ASSEMBLYAI_TTS_VOICE,
+        "container": ASSEMBLYAI_TTS_CONTAINER,
+        "stream": False,
+    }
+    language = body.get("language")
+    if language:
+        payload["language"] = language
+    model_id = body.get("model_id")
+    if model_id:
+        payload["model_id"] = model_id
+
+    headers = {"Authorization": key, "Content-Type": "application/json"}
+    try:
+        async with httpx.AsyncClient(timeout=45) as client:
+            resp = await client.post(
+                ASSEMBLYAI_TTS_BASE, headers=headers, json=payload
+            )
+    except httpx.HTTPError as exc:
+        log.warning("assemblyai tts failed: %s", exc)
+        raise HTTPException(status_code=502, detail="assemblyai request failed") from exc
+
+    if resp.status_code != 200:
+        log.warning("assemblyai tts returned HTTP %s", resp.status_code)
+        raise HTTPException(
+            status_code=502,
+            detail="assemblyai speech synthesis failed (%s)" % resp.status_code,
+        )
+
+    audio = resp.content
+    if not audio:
+        raise HTTPException(status_code=502, detail="empty speech audio")
+
+    return Response(
+        content=audio,
+        media_type=resp.headers.get("content-type") or "audio/wav",
+        headers={
+            "x-tts-model": resp.headers.get("x-tts-model", ""),
+            "x-tts-voice-id": resp.headers.get("x-tts-voice-id", ""),
+            "cache-control": "no-store",
+        },
+    )

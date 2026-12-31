@@ -2,6 +2,7 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
+import 'cloud_tts.dart';
 import 'native_event_bus.dart';
 
 /// Seam over the native TTS surface so TTSService is unit-testable without a
@@ -75,12 +76,14 @@ class MethodChannelTtsPlugin implements TtsPlugin {
 }
 
 class TTSService {
-  TTSService({TtsPlugin? plugin})
-      : _plugin = plugin ?? MethodChannelTtsPlugin() {
+  TTSService({TtsPlugin? plugin, CloudTts? cloud})
+      : _plugin = plugin ?? MethodChannelTtsPlugin(),
+        _cloud = cloud {
     _plugin.setFinishedListener(_onSpeakFinished);
   }
 
   final TtsPlugin _plugin;
+  final CloudTts? _cloud;
   bool _isSpeaking = false;
   bool _ready = false;
 
@@ -94,11 +97,20 @@ class TTSService {
 
   Future<void> speak(String text) async {
     if (_isSpeaking) await _plugin.stop();
+    final cloud = _cloud;
+    if (cloud != null && cloud.cloudEnabled) {
+      final played = await cloud.speak(text);
+      if (played) {
+        _isSpeaking = true;
+        return;
+      }
+    }
     await _plugin.speak(text);
     _isSpeaking = true;
   }
 
   Future<void> stop() async {
+    await _cloud?.stop();
     await _plugin.stop();
     _isSpeaking = false;
   }

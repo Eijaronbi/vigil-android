@@ -2,6 +2,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../services/cloud_tts.dart';
 import '../services/tts_service.dart';
 import '../services/voice_service.dart';
 import '../services/wake_word_service.dart';
@@ -55,14 +56,14 @@ class _VoiceScreenState extends State<VoiceScreen> {
   bool _micClosedByUser = false;
   String _transcript = '';
   String _reply = '';
-  String _sttEngine = 'device';
+  String _sttEngine = 'assemblyai';
   bool _assemblyaiReady = false;
 
   List<Map<String, dynamic>> _voices = const [];
   String? _selectedVoice;
   String _voiceDetail = '';
 
-  TTSService get _ttsSvc => _tts ??= TTSService();
+  TTSService get _ttsSvc => _tts ??= TTSService(cloud: CloudTts());
 
   String get _status {
     if (_busy) return 'working';
