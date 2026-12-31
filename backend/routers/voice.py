@@ -919,6 +919,7 @@ ASSEMBLYAI_SYNC_MODEL = "universal-3-6-pro"
 ASSEMBLYAI_TTS_BASE = "https://tts.us.assemblyai.com/v1/speech"
 ASSEMBLYAI_TTS_VOICE = "aai-montgomery"
 ASSEMBLYAI_TTS_CONTAINER = "wav"
+MAX_TTS_CHARS = 4000
 
 
 @router.get("/engines")
