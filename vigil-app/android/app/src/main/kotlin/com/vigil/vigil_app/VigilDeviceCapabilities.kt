@@ -197,7 +197,7 @@ object VigilDeviceCapabilities {
             var score = 0.0
 
             // Whole phrase containment is the strongest signal.
-            if (lower.contains(wanted)) score += 3.0
+            if (lower.contains(trimmed.lowercase())) score += 3.0
 
             // Every requested token present somewhere in the name.
             var matchedTokens = 0
@@ -213,7 +213,7 @@ object VigilDeviceCapabilities {
             if (matchedTokens == wanted.size && wanted.size > 1) score += 1.5
 
             // Token-set overlap against the contact name.
-            score += tokenOverlap(wanted.joinToString(" "), lower)
+            score += similarity(wanted.joinToString(" "), lower)
 
             if (score > 0.0) hits.add(Hit(score, id, name))
         }

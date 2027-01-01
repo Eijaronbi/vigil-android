@@ -113,6 +113,14 @@ class VigilAccessibilityService : AccessibilityService() {
         private const val MAX_NODES = 80
         private const val SLOW_SCROLL_STEPS = 6
         private const val SLOW_SCROLL_DELAY_MS = 320L
+        const val ACTION_SET_SPEED = "com.vigil.vigil_app.SET_SWIPE_SPEED"
+        const val EXTRA_MULTIPLIER = "multiplier"
+        private const val DEFAULT_SWIPE_MULTIPLIER = 1
+        private const val REPEAT_COUNT = 3
+        private const val BASE_SWIPE_DURATION_MS = 420L
+        private const val BASE_SWIPE_INTERVAL_MS = 900L
+        private const val SWIPE_FRACTION = 0.30f
+        private const val GESTURE_TIMEOUT_MS = 1200L
 
         @Volatile
         var lastScreenText: String? = null
@@ -321,14 +329,10 @@ class VigilAccessibilityService : AccessibilityService() {
             onDone: ((Boolean) -> Unit)?,
         ): Boolean {
             val service = instance ?: return false
-            val bounds = service.rootInActiveWindow?.boundsInWindow ?: return false
-            if (bounds.isEmpty) {
-                bounds.recycle()
-                return false
-            }
+            val bounds = service.rootInActiveWindow?.boundsInScreen ?: return false
+            if (bounds.isEmpty) return false
 
             val goingDown = direction != "up"
-            // Scrolling content down moves the finger up the screen.
             val travel = bounds.height() * SWIPE_FRACTION
             val fromY = if (goingDown) bounds.bottom - travel else bounds.top + travel
             val toY = if (goingDown) fromY - (travel + bounds.height() * 0.10f)
@@ -339,56 +343,34 @@ class VigilAccessibilityService : AccessibilityService() {
                 moveTo(x, fromY)
                 lineTo(x, toY)
             }
-            val stroke = GestureDescription.StrokeDescription(path, 0, durationFor(multiplier))
+            val stroke = GestureDescription.StrokeDescription(path, 0L, durationFor(multiplier))
             val gesture = GestureDescription.Builder().addStroke(stroke).build()
-            bounds.recycle()
 
+            val latch = if (onDone == null) java.util.concurrent.CountDownLatch(1) else null
+            val outcome = java.util.concurrent.atomic.AtomicBoolean(false)
+            val callback = object : GestureResultCallback() {
+                override fun onCompleted(completedGesture: GestureDescription?) {
+                    outcome.set(true)
+                    if (onDone != null) onDone.invoke(true) else latch?.countDown()
+                }
+
+                override fun onCancelled(cancelledGesture: GestureDescription?) {
+                    outcome.set(false)
+                    if (onDone != null) onDone.invoke(false) else latch?.countDown()
+                }
+            }
             val dispatched = runCatching {
-                service.dispatchGesture(gesture, object : GestureResultCallback() {
-                    override fun onCompleted(completedGesture: GestureDescription?) {
-                        onDone?.invoke(true) ?: latchComplete(true)
-                    }
-
-                    override fun onCancelled(cancelledGesture: GestureDescription?) {
-                        onDone?.invoke(false) ?: latchComplete(false)
-                    }
-                }, null)
+                service.dispatchGesture(gesture, callback, null)
             }.getOrDefault(false)
 
             if (!dispatched) {
-                onDone?.invoke(false) ?: latchComplete(false)
+                if (onDone != null) onDone.invoke(false)
                 return false
             }
-
-            if (onDone == null) {
-                latchAwait(GESTURE_TIMEOUT_MS)
+            if (latch != null) {
+                latch.await(GESTURE_TIMEOUT_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
             }
-            return dispatched
-        }
-
-        private val latchLock = Any()
-        private var latchDone = false
-        private var latchResult = false
-
-        private fun latchComplete(result: Boolean) {
-            synchronized(latchLock) {
-                latchDone = true
-                latchResult = result
-                latchLock.notifyAll()
-            }
-        }
-
-        private fun latchAwait(timeoutMs: Long): Boolean {
-            synchronized(latchLock) {
-                latchDone = false
-                val deadline = System.currentTimeMillis() + timeoutMs
-                while (!latchDone) {
-                    val remaining = deadline - System.currentTimeMillis()
-                    if (remaining <= 0) break
-                    runCatching { latchLock.wait(remaining) }
-                }
-                return latchResult
-            }
+            return outcome.get()
         }
 
         fun scroll(direction: String, slow: Boolean): Boolean {

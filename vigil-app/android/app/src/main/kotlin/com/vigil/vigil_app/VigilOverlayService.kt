@@ -253,7 +253,7 @@ class VigilOverlayService : Service() {
 
     private fun renderListening() {
         val pill = micPill ?: return
-        pill.setTextColor(if (listening) 0xFFFFC24D.toInt() else 0xFF3DFF8C.toInt())
+        (pill as? TextView)?.setTextColor(if (listening) 0xFFFFC24D.toInt() else 0xFF3DFF8C.toInt())
         if (statusText != null && statusText!!.text.isNullOrEmpty()) {
             statusText!!.text = if (listening) "Listening…" else "Vigil ready"
         }
@@ -265,7 +265,7 @@ class VigilOverlayService : Service() {
             val chip = row.getChildAt(i)
             val m = chip.tag as? Int ?: continue
             val active = m == swipeMultiplier
-            chip.setTextColor(if (active) 0xFF3DFF8C.toInt() else 0xFF9EA8A3.toInt())
+            (chip as? TextView)?.setTextColor(if (active) 0xFF3DFF8C.toInt() else 0xFF9EA8A3.toInt())
             (chip.background as? GradientDrawable)?.apply {
                 setColor(if (active) 0x263DFF8C.toInt() else 0x00000000)
                 setStroke(if (active) 2 else 1, 0xFF1A1A1A.toInt())

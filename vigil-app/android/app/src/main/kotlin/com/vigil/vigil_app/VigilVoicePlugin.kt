@@ -529,7 +529,7 @@ class VigilVoicePlugin :
             }
             // Always-on overlay: talk to Vigil from inside any other app.
             "overlay_start" -> {
-                val ctx = applicationContext
+                val ctx = context!!
                 if (VigilOverlayService.canDraw(ctx)) {
                     VigilOverlayService.start(ctx)
                     result.success(true)
@@ -538,10 +538,10 @@ class VigilVoicePlugin :
                 }
             }
             "overlay_stop" -> {
-                VigilOverlayService.stop(applicationContext)
+                VigilOverlayService.stop(context!!)
                 result.success(true)
             }
-            "overlay_can_draw" -> result.success(VigilOverlayService.canDraw(applicationContext))
+            "overlay_can_draw" -> result.success(VigilOverlayService.canDraw(context!!))
             "overlay_status" -> {
                 VigilAccessibilityService.showSpeedOnOverlay()
                 result.success(true)
