@@ -1,0 +1,50 @@
+# Vigil — PRD conformance matrix
+
+Last updated: 2027-01-01 (UTC) · Build `91b1193e` (main)
+
+Artifact: `vigil-apk-91b1193e54e32ccc02d461fec91fa5c385a23a98` — GitHub Actions run
+`53090645828` (conclusion **success**). Delivered to device as `Vigil-debug.apk`
+(170 MB universal debug APK, ABIs arm64-v8a + armeabi-v7a, 610 entries).
+
+## Verification evidence for this build
+
+| Check | Result |
+|---|---|
+| `flutter analyze` | 0 errors (43 info lints) |
+| `flutter test` | 168 passed |
+| backend `pytest` | 266 passed (excl. `tests/test_e2e_live.py`; per-file all pass) |
+| AssemblyAI TTS `POST /api/voice/tts` | real WAV returned — PCM 16-bit mono 24 kHz, model `assemblyai-tts-1-1`, voice `aai-montgomery` |
+| Signing | `upload.jks` + `key.properties` present and git-ignored (not tracked); release build gated on `KEYSTORE_BASE64` secret |
+
+## Conformance by FR family (grounded in tree at `91b1193e`)
+
+| Family (PRD §) | Status | Evidence |
+|---|---|---|
+| FR-AUTH — accounts, tenancy, devices (8.1) | **Implemented** | `backend/routers/auth.py`, `production_auth.py`, `backend/rls.py`, `backend/auth/pairing.py` (+ `tests/test_pairing.py`). Clerk RS256 session verify, tenant/role mapping, short-lived device pairing. |
+| FR-CON — connectors & ingestion (8.2) | **Implemented** (FR-CON-11 live audit pending) | `backend/routers/{connectors,sources,integrations,webhooks}.py`, `backend/jina_service.py`, `backend/watchers/whatsapp_watcher.py`, `wa-bridge/` (Baileys sidecar). |
+| FR-MSG — messages, classification, alerts (8.3) | **Implemented** | `backend/routers/{messages,alerts,rules,groups}.py`, `backend/tasks.py` (Celery), rules-first classification, quiet hours. |
+| FR-VOICE — voice (8.4) | **Implemented** | `backend/routers/voice.py`, `backend/voice_agent.py`, `backend/voice_tools.py`, `backend/tts.py`; app `voice_service`, `cloud_voice_service`, `cloud_tts`, `tts_service`, `barge_in_service`, `wake_word_service`, `voice_command_service`, `command_centre`. Covers barge-in, re-arm regression, fuzzy contact resolution, command-centre routing, music mode, cloud ASR/TTS fallback (FR-VOICE-19). |
+| FR-CAP — Android capabilities (8.5) | **Implemented**, device-level unverified | `device_capability_service`, `notification_service`, `notification_speak_service`, `reply_service`, `permission_*_service`; native `VigilAccessibilityService`, `VigilOverlayService`, `VigilForegroundService`, `VigilVoicePlugin`, `VigilMedia`. |
+| FR-AS — bring-your-own agent servers (8.10) | **Implemented** | `backend/routers/agents.py`; app `agent_server_service`, `agent_loop_service`, `agent_turn`; opencode / ACP / OpenAI-compatible adapters. |
+| FR-AUD — audit & Memory Vault (8.8) | **Implemented** (on-chain flagged) | `backend/routers/vault.py`, `backend/merkle.py`, `backend/onchain.py`, `backend/abi.py`. FR-AUD-03 Monad attestation behind a flag (P1). |
+| FR-AGENT — closed-app agent, OPAY (8.6) | **Partial** | Agent loop + `agents.py` ship; OPAY deterministic skills (FR-AGENT-02) and recorded-tree replay not present. |
+| FR-BIZ — dashboard & billing (8.9) | **Partial** | Dashboard screens ship (`backend/routers/dashboard.py`); usage metering, plans/entitlements, billing (FR-BIZ-03/04) not present. |
+| FR-RAMP — crypto exchange / on-off-ramp (8.7) | **Not started** | No exchange adapter, delegated link, or order model in tree. Largest remaining P0 block. |
+
+## Remaining P0 scope — implementation targets
+
+1. **FR-RAMP** — provider-agnostic exchange adapter, delegated OAuth/PKCE link, voice
+   order gates, no-custody schema, limits & idempotency (13 FRs).
+2. **FR-AGENT-02/04/05/06/07** — OPAY deterministic skills, on-screen payment
+   confirmation, PIN/biometric-screen blocking, step & wall-clock budgets, audited steps.
+3. **FR-CAP device acceptance** — foreground 30-min screen-off, notification ≤2 s,
+   locked-screen reply; needs a physical device or emulator (not available in CI).
+4. **FR-CON-11** — live Baileys QR-link audit and one-session-per-user enforcement.
+
+## Not claimed
+
+- No real-device or emulator run in this environment; device-level acceptance
+  (FR-CAP, FR-VOICE-17 screen-off) is unverified.
+- No live Clerk / Supabase / WhatsApp round trip; tests use local stubs and
+  ephemeral keys.
+- No signed release APK produced; only the debug APK is built and delivered.
