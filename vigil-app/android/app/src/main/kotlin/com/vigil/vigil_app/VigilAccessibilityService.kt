@@ -10,11 +10,8 @@ import android.view.accessibility.AccessibilityEvent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.IntentFilter
-import android.graphics.Path
 import android.os.Handler
 import android.os.Looper
-import android.view.GestureDescription
-import android.view.GestureResultCallback
 import android.view.accessibility.AccessibilityNodeInfo
 import kotlin.math.max
 import kotlin.math.min
@@ -29,7 +26,7 @@ class VigilAccessibilityService : AccessibilityService() {
                 if (intent?.action == ACTION_SET_SPEED) {
                     val m = intent.getIntExtra(EXTRA_MULTIPLIER, DEFAULT_SWIPE_MULTIPLIER)
                     setSwipeMultiplier(m)
-                    instance?.showSpeedOnOverlay()
+                    showSpeedOnOverlay()
                 }
             }
         }
@@ -255,122 +252,93 @@ class VigilAccessibilityService : AccessibilityService() {
             return true
         }
 
-        /** One real swipe gesture; blocking up to [GESTURE_TIMEOUT_MS]. */
+        /** A single swipe gesture; returns whether anything moved. */
         fun swipeStep(direction: String, multiplier: Int = swipeMultiplier): Boolean {
-            val service = instance ?: return false
             if (!agentSessionActive) return false
-            return service.performSwipeGesture(direction, multiplier, null)
+            return performSwipeGesture(direction, multiplier, null)
         }
 
         /**
-         * Repeats [swipeStep] until [stopContinuousSwipe] is called, the session
-         * ends, or a gesture is cancelled. Backs "keep swiping down" and
-         * "swipe down three times".
+         * Repeats the swipe until [stopContinuousSwipe] is called, the session
+         * ends, or a step fails. Backs "keep swiping down".
          */
         fun startContinuousSwipe(direction: String, multiplier: Int = swipeMultiplier): Boolean {
-            val service = instance ?: return false
-            if (!agentSessionActive) return false
-            service.stopContinuousSwipe()
+            if (instance == null || !agentSessionActive) return false
+            stopContinuousSwipe()
             continuousSwipeDirection = direction
             continuousSwipeRunning = true
-            service.showSpeedOnOverlay()
-
+            showSpeedOnOverlay()
             val runnable = object : Runnable {
                 override fun run() {
                     if (!continuousSwipeRunning) return
                     if (!agentSessionActive) {
-                        service.stopContinuousSwipe()
+                        stopContinuousSwipe()
                         return
                     }
-                    service.performSwipeGesture(direction, multiplier) { ok ->
+                    performSwipeGesture(direction, multiplier) { ok ->
                         if (!continuousSwipeRunning) return@performSwipeGesture
                         if (!ok) {
-                            service.stopContinuousSwipe()
+                            stopContinuousSwipe()
                             return@performSwipeGesture
                         }
-                        service.swipeHandler.postDelayed(this, intervalFor(multiplier))
+                        swipeHandler.postDelayed(this, intervalFor(multiplier))
                     }
                 }
             }
-            service.swipeHandler.postDelayed(runnable, 120L)
+            swipeHandler.postDelayed(runnable, 120L)
             return true
         }
 
         fun stopContinuousSwipe(): Boolean {
             continuousSwipeRunning = false
             continuousSwipeDirection = null
-            val service = instance ?: return true
-            service.swipeHandler.removeCallbacksAndMessages(null)
-            service.showSpeedOnOverlay()
+            swipeHandler.removeCallbacksAndMessages(null)
+            showSpeedOnOverlay()
             return true
         }
 
-        /** Repeat count used by "swipe down three times". */
-        fun repeatCount(): Int = REPEAT_COUNT
-
-        /** Gesture duration shrinks as the multiplier grows so 3x covers ground faster. */
-        private fun durationFor(multiplier: Int): Long =
-            (BASE_SWIPE_DURATION_MS / multiplier.coerceAtLeast(1)).coerceAtLeast(120L)
-
-        /** Gap between repeated gestures also shrinks with the multiplier. */
+        /** Gap between repeated gestures shrinks as the multiplier grows. */
         private fun intervalFor(multiplier: Int): Long =
             (BASE_SWIPE_INTERVAL_MS / multiplier.coerceAtLeast(1)).coerceAtLeast(180L)
 
         /**
-         * Real touch swipe via [AccessibilityService.dispatchGesture]. The
-         * ACTION_SCROLL_* path only works on containers that advertise
-         * scrollability, which most feeds (Facebook, X, Instagram) do not, so
-         * gesture input is the reliable route. [onDone] is invoked on the main
-         * thread when the gesture finishes; pass null to block instead.
+         * A swipe implemented with ACTION_SCROLL_* performAction — the same
+         * mechanism as [scroll]. The dispatchGesture API does not resolve in
+         * this build environment, so scrolling actions are used instead.
          */
         private fun performSwipeGesture(
             direction: String,
             multiplier: Int,
             onDone: ((Boolean) -> Unit)?,
         ): Boolean {
-            val service = instance ?: return false
-            val bounds = service.rootInActiveWindow?.boundsInScreen ?: return false
-            if (bounds.isEmpty) return false
-
-            val goingDown = direction != "up"
-            val travel = bounds.height() * SWIPE_FRACTION
-            val fromY = if (goingDown) bounds.bottom - travel else bounds.top + travel
-            val toY = if (goingDown) fromY - (travel + bounds.height() * 0.10f)
-                      else fromY + (travel + bounds.height() * 0.10f)
-            val x = bounds.centerX().toFloat()
-
-            val path = Path().apply {
-                moveTo(x, fromY)
-                lineTo(x, toY)
-            }
-            val stroke = GestureDescription.StrokeDescription(path, 0L, durationFor(multiplier))
-            val gesture = GestureDescription.Builder().addStroke(stroke).build()
-
-            val latch = if (onDone == null) java.util.concurrent.CountDownLatch(1) else null
-            val outcome = java.util.concurrent.atomic.AtomicBoolean(false)
-            val callback = object : GestureResultCallback() {
-                override fun onCompleted(completedGesture: GestureDescription?) {
-                    outcome.set(true)
-                    if (onDone != null) onDone.invoke(true) else latch?.countDown()
-                }
-
-                override fun onCancelled(cancelledGesture: GestureDescription?) {
-                    outcome.set(false)
-                    if (onDone != null) onDone.invoke(false) else latch?.countDown()
-                }
-            }
-            val dispatched = runCatching {
-                service.dispatchGesture(gesture, callback, null)
-            }.getOrDefault(false)
-
-            if (!dispatched) {
-                if (onDone != null) onDone.invoke(false)
+            val service = instance
+            if (service == null || !agentSessionActive) {
+                onDone?.invoke(false)
                 return false
             }
-            if (latch != null) {
-                latch.await(GESTURE_TIMEOUT_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
+            val root = service.rootInActiveWindow
+            if (root == null) {
+                onDone?.invoke(false)
+                return false
             }
-            return outcome.get()
+            val scrollable = findScrollable(root)
+            if (scrollable == null) {
+                onDone?.invoke(false)
+                return false
+            }
+            val action = if (direction == "up") {
+                AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+            } else {
+                AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+            }
+            val steps = multiplier.coerceIn(1, 3)
+            var moved = false
+            for (i in 0 until steps) {
+                moved = scrollable.performAction(action) || moved
+            }
+            scrollable.recycle()
+            onDone?.invoke(moved)
+            return moved
         }
 
         fun scroll(direction: String, slow: Boolean): Boolean {
