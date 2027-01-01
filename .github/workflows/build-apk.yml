@@ -39,12 +39,12 @@ jobs:
         working-directory: vigil-app
         run: flutter pub get
 
-      - name: Analyze (non-blocking; lints must not stop a release build)
+      - name: Analyze (non-blocking; lints must not stop a build)
         working-directory: vigil-app
         continue-on-error: true
         run: flutter analyze --no-pub
 
-      - name: Run widget/unit tests
+      - name: Run tests
         working-directory: vigil-app
         run: flutter test
 
@@ -52,15 +52,19 @@ jobs:
         working-directory: vigil-app
         run: flutter build apk --debug
 
-      - name: Materialise signing key (only when secrets are configured)
-        if: ${{ secrets.KEYSTORE_BASE64 != '' }}
-        working-directory: vigil-app/android/app
+      - name: Build signed release APK (skipped unless keystore secret is set)
+        working-directory: vigil-app
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "No KEYSTORE_BASE64 secret configured; skipping signed release build."
+            exit 0
+          fi
+          cd android/app
           printf '%s' "$KEYSTORE_BASE64" | base64 -d > upload.jks
           {
             echo "storeFile=upload.jks"
@@ -68,20 +72,10 @@ jobs:
             echo "keyAlias=$KEY_ALIAS"
             echo "keyPassword=$KEY_PASSWORD"
           } > key.properties
-          echo "keystore materialised"
+          cd ../..
+          flutter build apk --release
 
-      - name: Build signed release APK
-        if: ${{ secrets.KEYSTORE_BASE64 != '' }}
-        working-directory: vigil-app
-        run: flutter build apk --release
-
-      - name: Summarise artifacts
-        run: |
-          echo "## APK artifacts" >> "$GITHUB_STEP_SUMMARY"
-          find vigil-app/build/app/outputs/flutter-apk -name '*.apk' -printf '%p (%s bytes)\n' >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
-          ls -lh vigil-app/build/app/outputs/flutter-apk/ 2>/dev/null || true
-
-      - name: Upload APK
+      - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
         with:
           name: vigil-apk-${{ github.sha }}
