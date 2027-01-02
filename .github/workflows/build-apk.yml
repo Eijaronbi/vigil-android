@@ -39,10 +39,9 @@ jobs:
         working-directory: vigil-app
         run: flutter pub get
 
-      - name: Analyze (non-blocking; lints must not stop a build)
+      - name: Analyze (fail on errors and warnings)
         working-directory: vigil-app
-        continue-on-error: true
-        run: flutter analyze --no-pub
+        run: flutter analyze --no-pub --no-fatal-infos
 
       - name: Run tests
         working-directory: vigil-app
@@ -52,33 +51,51 @@ jobs:
         working-directory: vigil-app
         run: flutter build apk --debug
 
-      - name: Build signed release APK (skipped unless keystore secret is set)
-        working-directory: vigil-app
-        env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: |
-          if [ -z "$KEYSTORE_BASE64" ]; then
-            echo "No KEYSTORE_BASE64 secret configured; skipping signed release build."
-            exit 0
-          fi
-          cd android/app
-          printf '%s' "$KEYSTORE_BASE64" | base64 -d > upload.jks
-          {
-            echo "storeFile=upload.jks"
-            echo "storePassword=$STORE_PASSWORD"
-            echo "keyAlias=$KEY_ALIAS"
-            echo "keyPassword=$KEY_PASSWORD"
-          } > key.properties
-          cd ../..
-          flutter build apk --release
-
-      - name: Upload APK artifacts
+      - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: vigil-apk-${{ github.sha }}
-          path: vigil-app/build/app/outputs/flutter-apk/*.apk
+          name: vigil-debug-${{ github.sha }}
+          path: vigil-app/build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+
+      - name: Compile release and verify signing when configured
+        id: release
+        working-directory: vigil-app
+        env:
+          KEYSTORE_BASE64: ${{ github.event_name != 'pull_request' && secrets.KEYSTORE_BASE64 || '' }}
+          STORE_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.STORE_PASSWORD || '' }}
+          KEY_ALIAS: ${{ github.event_name != 'pull_request' && secrets.KEY_ALIAS || '' }}
+          KEY_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.KEY_PASSWORD || '' }}
+        run: |
+          set -euo pipefail
+          mkdir -p release-output
+          apk=build/app/outputs/flutter-apk/app-release.apk
+          if [[ -z "$KEYSTORE_BASE64$STORE_PASSWORD$KEY_ALIAS$KEY_PASSWORD" ]]; then
+            echo '::warning::No signing configuration. Compile check only; not installable.'
+            VIGIL_UNSIGNED_CHECK=1 flutter build apk --release --no-pub
+            kind=unsigned
+          else
+            : "${KEYSTORE_BASE64:?missing keystore}" "${STORE_PASSWORD:?missing password}" "${KEY_ALIAS:?missing alias}" "${KEY_PASSWORD:?missing key password}"
+            umask 077
+            trap 'rm -f android/app/upload.jks android/app/key.properties' EXIT
+            printf '%s' "$KEYSTORE_BASE64" | base64 -d > android/app/upload.jks
+            printf '%s\n' 'storeFile=upload.jks' "storePassword=$STORE_PASSWORD" "keyAlias=$KEY_ALIAS" "keyPassword=$KEY_PASSWORD" > android/app/key.properties
+            unset KEYSTORE_BASE64 STORE_PASSWORD KEY_ALIAS KEY_PASSWORD
+            flutter build apk --release --no-pub
+            signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+            "$signer" verify --verbose --print-certs "$apk"
+            kind=signed
+          fi
+          test -s "$apk"
+          cp "$apk" "release-output/vigil-$kind.apk"
+          cd release-output
+          sha256sum *.apk | tee SHA256SUMS
+          echo "kind=$kind" >> "$GITHUB_OUTPUT"
+
+      - name: Upload release APK and checksum
+        uses: actions/upload-artifact@v4
+        with:
+          name: vigil-release-${{ steps.release.outputs.kind }}-${{ github.sha }}
+          path: vigil-app/release-output/
           if-no-files-found: error
           retention-days: 30
