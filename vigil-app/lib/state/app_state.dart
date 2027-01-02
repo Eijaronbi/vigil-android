@@ -189,6 +189,7 @@ class AppState extends ChangeNotifier {
     await loadAgentServers();
     unawaited(permissions.refresh());
     unawaited(loadNotifications());
+    _overlayWanted = _settings?.overlayEnabled ?? false;
     unawaited(ensureOverlay());
     _subscribeLive();
     _wireNative();
@@ -696,8 +697,20 @@ class AppState extends ChangeNotifier {
 
   /// Draws the always-on overlay above other apps when the user allowed
   /// display-over-other-apps. Safe to call on every resume.
+  bool _overlayWanted = false;
+
+  Future<bool> setOverlayEnabled(bool enabled) async {
+    _overlayWanted = enabled;
+    await _settings?.setOverlayEnabled(enabled);
+    if (enabled) return ensureOverlay();
+    await capabilities.overlayStop();
+    overlayActive = false;
+    notifyListeners();
+    return false;
+  }
+
   Future<bool> ensureOverlay() async {
-    if (!await capabilities.overlayCanDraw()) return false;
+    if (!_overlayWanted || !await capabilities.overlayCanDraw()) return false;
     final ok = await capabilities.overlayStart();
     if (ok != overlayActive) {
       overlayActive = ok;

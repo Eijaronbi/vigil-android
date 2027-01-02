@@ -38,6 +38,11 @@ class SettingsStore {
 
   Future<void> setLivePreference(bool v) async => _prefs.setBool(_live, v);
 
+  bool get overlayEnabled => _prefs.getBool('vigil.overlay') ?? false;
+
+  Future<void> setOverlayEnabled(bool value) async =>
+      _prefs.setBool('vigil.overlay', value);
+
   bool get isInteractiveMode => _prefs.getBool(_interactive) ?? false;
 
   Future<void> setInteractiveMode(bool v) async =>

@@ -68,7 +68,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _onOverlayChanged(bool value) async {
     if (value) {
-      final ok = await widget.state.ensureOverlay();
+      final ok = await widget.state.setOverlayEnabled(true);
       if (!mounted) return;
       setState(() => _overlayOn = ok);
       if (!ok) {
@@ -76,8 +76,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       }
       return;
     }
-    await widget.state.capabilities.overlayStop();
-    widget.state.overlayActive = false;
+    await widget.state.setOverlayEnabled(false);
     if (mounted) setState(() => _overlayOn = false);
   }
 
