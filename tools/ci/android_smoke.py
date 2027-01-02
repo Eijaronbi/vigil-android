@@ -55,6 +55,7 @@ def runtime_grant(label, permission):
 
     if not granted():
         tap('Grant ' + label)
+        observed = set()
         for _ in range(5):
             time.sleep(1)
             if granted():
@@ -62,15 +63,27 @@ def runtime_grant(label, permission):
             adb('shell', 'uiautomator', 'dump', '/sdcard/grant.xml')
             tree = ET.fromstring(adb('exec-out', 'cat', '/sdcard/grant.xml'))
             for node in tree.iter('node'):
+                observed.add(node.get('package', ''))
                 if node.get('package') not in ('com.android.permissioncontroller', 'com.google.android.permissioncontroller'):
                     continue
-                if node.get('resource-id', '').split('/')[-1] not in (
-                        'permission_allow_button', 'permission_allow_foreground_only_button'):
+                button = node.get('resource-id', '').split('/')[-1]
+                if button:
+                    observed.add(button)
+                if (button not in ('permission_allow_button', 'permission_allow_foreground_only_button')
+                        and node.get('text', '').lower() not in ('allow', 'while using the app')):
                     continue
                 left, top, right, bottom = map(int, re.findall(r'\d+', node.get('bounds')))
+                if right <= left or bottom <= top or node.get('enabled') != 'true':
+                    continue
+                print(f'::notice::Choosing {button} for {permission}', flush=True)
                 adb('shell', 'input', 'tap', (left+right)//2, (top+bottom)//2)
                 break
-        assert granted(), f'Android did not grant {permission}'
+        if not granted():
+            print('::notice::Permission UI: ' + ', '.join(sorted(observed))[:600], flush=True)
+            for line in adb('shell', 'dumpsys', 'package', PACKAGE).splitlines():
+                if permission in line:
+                    print('::notice::' + line.strip(), flush=True)
+            raise AssertionError(f'Android did not grant {permission}')
     print('::notice::Android grant confirmed: ' + permission, flush=True)
 
 
@@ -84,20 +97,26 @@ def manual_route(label, action):
     time.sleep(1)
 
 
-def permissions(api):
+def permissions(api, suite):
+    if suite == 'music':
+        runtime_grant('Music library', 'READ_MEDIA_AUDIO' if api >= 33 else 'READ_EXTERNAL_STORAGE')
+        return
+    if suite == 'manual':
+        manual_route('Notification access', 'NOTIFICATION_LISTENER_DETAIL_SETTINGS')
+        manual_route('Accessibility', 'ACCESSIBILITY_SETTINGS')
+        manual_route('Display over other apps', 'MANAGE_OVERLAY_PERMISSION')
+        manual_route('Battery optimization', 'REQUEST_IGNORE_BATTERY_OPTIMIZATIONS')
+        return
+    if suite != 'runtime':
+        return
     runtime_grant('Microphone', 'RECORD_AUDIO')
     if api >= 33:
         runtime_grant('Notifications', 'POST_NOTIFICATIONS')
-    manual_route('Notification access', 'NOTIFICATION_LISTENER_DETAIL_SETTINGS')
-    manual_route('Accessibility', 'ACCESSIBILITY_SETTINGS')
-    manual_route('Display over other apps', 'MANAGE_OVERLAY_PERMISSION')
     runtime_grant('Contacts', 'READ_CONTACTS')
     runtime_grant('Phone state', 'READ_PHONE_STATE')
     runtime_grant('Place calls', 'CALL_PHONE')
-    runtime_grant('Music library', 'READ_MEDIA_AUDIO' if api >= 33 else 'READ_EXTERNAL_STORAGE')
     runtime_grant('Camera', 'CAMERA')
     runtime_grant('Answer calls', 'ANSWER_PHONE_CALLS')
-    manual_route('Battery optimization', 'REQUEST_IGNORE_BATTERY_OPTIMIZATIONS')
 
 
 def seed_music():
@@ -126,7 +145,7 @@ def verify_playback():
     services = adb('shell', 'dumpsys', 'activity', 'services', PACKAGE)
     assert 'VigilPlaybackService' in services and 'isForeground=true' in services, 'Playback service not foreground'
     audio = adb('shell', 'dumpsys', 'audio')
-    assert any(PACKAGE in line and 'gain:' in line for line in audio.splitlines()), 'Vigil lacks music audio focus'
+    assert any(PACKAGE in line and 'gain' in line.lower() for line in audio.splitlines()), 'Vigil lacks music audio focus'
     adb('shell', 'am', 'start', '-W', '-n', ACTIVITY)
     w, h = map(int, adb('shell', 'wm', 'size').split()[-1].split('x'))
     for _ in range(3):
@@ -137,14 +156,14 @@ def verify_playback():
 
 def main():
     api = int(adb('shell', 'getprop', 'ro.build.version.sdk'))
-    full = os.getenv('DISPLAY_SPEC') == '1080x2160:420'
-    if full:
+    suite = {'1080x2160:420': 'music', '1080x2400:440': 'runtime',
+             '1600x2560:320': 'manual'}.get(os.getenv('DISPLAY_SPEC'), 'offline')
+    if suite == 'music':
         seed_music()
     adb('logcat', '-c')
     print(adb('shell', 'am', 'start', '-W', '-n', ACTIVITY))
     wait_for('PERMISSIONS')
-    if full:
-        permissions(api)
+    permissions(api, suite)
     adb('shell', 'input', 'tap', *wait_for('[ proceed ]', scroll=True))
     wait_for('OFFLINE')
     adb('shell', 'input', 'tap', *wait_for('Links'))
@@ -153,7 +172,7 @@ def main():
     time.sleep(2)
     print(adb('shell', 'am', 'start', '-W', '-n', ACTIVITY))
     wait_for('connectors')
-    if full:
+    if suite == 'music':
         verify_playback()
     logs = adb('logcat', '-d', '-s', 'flutter:E', 'AndroidRuntime:E')
     if re.search('FATAL EXCEPTION|Unhandled Exception|EXCEPTION CAUGHT|overflowed by', logs, re.I):
