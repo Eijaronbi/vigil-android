@@ -48,3 +48,6 @@ tmp/
 **/android/local.properties
 *.bak.*
 /wa-bridge/auth/
+
+backend.env
+.venv/

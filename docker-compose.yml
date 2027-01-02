@@ -1,0 +1,17 @@
+services:
+  backend:
+    build: .
+    image: vigil-backend:local
+    init: true
+    env_file:
+      - path: ./backend.env
+        required: false
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-sqlite:////data/vigil.db}
+      ENV: development
+    ports:
+      - '127.0.0.1:8002:8080'
+    volumes:
+      - vigil-data:/data
+volumes:
+  vigil-data:
