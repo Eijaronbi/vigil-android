@@ -1,8 +1,8 @@
 # 00 — Product Requirements Document
 
-Status: build-ready
-Version: 1.0
-Date: 2026-10-21
+Status: implementation in progress; release acceptance pending
+Version: 1.1
+Date: 2027-01-02
 Owner: HP / Airnomics
 Supersedes: product claims in `handoff-kimi3/01-06`, `MVP_AUDIT_HANDOFF.txt`, `vigil.txt`
 
@@ -394,6 +394,28 @@ agent on the user's behalf.
 | `agent_acp` | Agent Client Protocol, JSON-RPC 2.0 (`session/new`, `session/prompt`) | Sessions started through Vigil |
 | `agent_openai` | `/chat/completions` on any compatible gateway | History mirrored by Vigil |
 
+
+### 8.11 Voice-first acceptance addendum (2027-01-02)
+
+These P0 requirements extend §§8.2–8.10. They are not claims of live service availability.
+
+| ID | Requirement and acceptance |
+|---|---|
+| FR-LLM-01 | Server-side NVIDIA OpenAI-compatible profile via `NVIDIA_API_KEY`, `VIGIL_LLM_PROVIDER=nvidia`, `VIGIL_LLM_MODEL=qwen/qwen4-35b-a3b`, `VIGIL_LLM_BASE_URL=https://integrate.api.nvidia.com/v1`. Verify `/chat/completions`, provider order, rejection of a substituted origin and failover without exposing credentials to Android. |
+| FR-LLM-02 | Version the common chat, intent and planning policy. Treat external content as data. Never invent tools, permission, identity, connection or execution results. Test prompt injection and enforce decisions outside the model. |
+| FR-CON-VOICE | Links must show connect, authorization, health and revoke for WhatsApp/Baileys, BotFather Telegram bot, Slack, n8n, Claude Code, Codex and OpenClaw. Verify a real voice operation, disconnected denial, tenant isolation and audit per target. No silent provider substitution. |
+| FR-UI-VOICE | With opt-in accessibility, open Facebook and navigate by voice from observed labels. Refresh after navigation, stop on ambiguity or sensitive views, never bypass OPAY confirmation. Verify bubble show, drag, dismiss, permission revocation and service stop across apps. |
+| FR-LOCK | Test foreground mic → wake → STT → intent → permitted tool → TTS with display off for 30 minutes. Verify locked privacy, unlock challenge, interruptions, cancel and mic revocation on hardware. |
+| FR-P2P | Voice buy/sell through a licensed partner: linked account, asset, fiat, side, quote, fees, counterparty, expiry, secure confirmation, idempotent submission, cancellation, dispute and final reconciliation. No generic UI fallback for unsupported orders. §§8.6–8.7 still apply. |
+| FR-PC | Android → remote PC: authenticated encrypted pairing across networks, visible attended session, voice and visual feedback, Excel cell edits, CSV import, application launch, scoped retrieval and revocation. Require authorization and audit for each operation. Reverse PC → Android implementation belongs in vigil-pc. |
+| FR-CI | Push and PR: analyzer, Flutter including widgets, backend tests, installed debug APK UI and resume. PR/manual: five API levels × four displays, up to 20 simultaneous runners. Gate release on results, device acceptance, verified signing and HTTPS backend; an unsigned build or skipped live test is not acceptance. |
+| FR-HOST | Build from the repo, deploy from main only, report each missing secret by name and skip the dependent job. Require verified SSH identity, production config validation, readiness, rollback and independent database backups. |
+
+### Backend hosting
+
+**Recommended: the owner's existing always-on WhoGoHost VPS**, assuming adequate resources and Linux Docker access. Ship the image over SSH from GitHub Actions, proxy HTTPS to loopback, and provision PostgreSQL and Redis separately. See `13-BACKEND-RUNBOOK.md`. The app uses `VIGIL_API_BASE_URL`, not the NVIDIA endpoint. GitHub Pages is static-only and cannot run this backend. Actions runs CI and deployment jobs; it is not a persistent application server.
+
+Alternatives: Cloudflare Workers / Pages Functions free tier for a redesigned stateless subset, not a drop-in for this Docker process and persistent watchers. Render free web services sleep when idle and lose local filesystem changes; unsuitable for always-on listening or durable SQLite. No host provisioning is implied.
 
 ## 9. Non-functional requirements
 

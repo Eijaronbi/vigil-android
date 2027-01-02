@@ -1,17 +1,5 @@
 # Android CI acceptance
 
-Every push and PR runs the Flutter suite (including widget tests), static analysis,
-selector tests and APK builds. Only main/master outside PRs may receive signing
-inputs. Unsigned builds are compile checks, not releases.
+Every push and PR runs analysis, Flutter (including widgets), selector and deployment-script tests and APK builds. Only non-PR main/master builds may receive signing inputs. Unsigned builds are not releases. The backend checks run independently. A push-only NVIDIA probe prints each missing secret name through the profile gate; PR code never needs model credentials.
 
-Pushes get a single Android 34 smoke test. PRs and manual runs expand to five
-API levels × four size/density combinations, up to 20 concurrent jobs subject to
-runner capacity. This avoids running two full matrices per PR update. Each runner
-boots one clean SDK AVD with KVM, downloads the same debug APK from this run,
-and uses UI Automator via adb. No external farm credentials or third-party
-emulator action are needed. See tools/ci/run_avd.sh for runner prerequisites.
-
-The test expects no backend on localhost:8002. It proceeds without granting
-permissions, checks the offline indicator, opens Links and verifies the screen
-survives background/foreground. Inspect per-job artifacts on failure. This is
-not a live connector, microphone, lock screen, ARM or signed-release test.
+Pushes get one Android 34 smoke test. PRs and manual runs expand to five API levels × four size/density combinations, up to 20 concurrent runners subject to capacity. GitHub's matrix isolates each Android SDK AVD. ReactiveCircus/android-emulator-runner (pinned commit) manages KVM boot and teardown; `tools/ci/run_avd.sh` sizes the display and installs the shared debug APK. ADB UI Automator checks permission onboarding, offline status, Links and resume. Failed UI runs retain diagnostics. This does not test live connectors, mic, lock screen, ARM or signed release.
