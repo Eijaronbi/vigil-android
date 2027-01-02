@@ -114,9 +114,10 @@ class _VoiceScreenState extends State<VoiceScreen> {
   }
 
   void _onWakeTranscript(String text) {
+    // AppState owns final wake commands even while this tab is off-screen.
+    // The UI stream also contains partials; never dispatch from it.
     if (!mounted) return;
     setState(() => _transcript = text);
-    _runCommand(text);
   }
 
   void _onHeard(String text) {
