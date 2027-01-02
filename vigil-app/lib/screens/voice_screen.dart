@@ -1,5 +1,6 @@
 // lib/screens/voice_screen.dart
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import '../services/cloud_tts.dart';
@@ -54,6 +55,8 @@ class _VoiceScreenState extends State<VoiceScreen> {
   /// Set only when the user explicitly turns the mic off, so the
   /// automatic re-arm does not fight a deliberate stop.
   bool _micClosedByUser = false;
+  int _recordingId = 0;
+  bool _recording = false;
   String _transcript = '';
   String _reply = '';
   String _sttEngine = 'device';
@@ -87,6 +90,8 @@ class _VoiceScreenState extends State<VoiceScreen> {
 
   @override
   void dispose() {
+    _recordingId++;
+    if (_recording) unawaited(widget.state.capabilities.audioRecordStop());
     _wakeSub?.cancel();
     _micSub?.cancel();
     _statusSub?.cancel();
@@ -156,6 +161,10 @@ class _VoiceScreenState extends State<VoiceScreen> {
   }
 
   Future<void> _toggleMic() async {
+    if (_recording) {
+      await _setHandsFree(false);
+      return;
+    }
     if (_listening) {
       if (_handsFree) {
         await _setHandsFree(false);
@@ -190,7 +199,7 @@ class _VoiceScreenState extends State<VoiceScreen> {
   /// way the moment it finishes, so the next one can be spoken at once.
   Future<void> _setHandsFree(bool on) async {
     if (on) _micClosedByUser = false;
-    await _recognizer.setAutoRestart(true);
+    await _recognizer.setAutoRestart(on);
     if (!mounted) return;
     setState(() => _handsFree = on);
     if (on) {
@@ -203,15 +212,40 @@ class _VoiceScreenState extends State<VoiceScreen> {
       if (mounted) setState(() => _listening = _recognizer.listening);
     } else {
       _micClosedByUser = true;
+      _recordingId++;
+      if (_recording) await widget.state.capabilities.audioRecordStop();
+      _recording = false;
+      _busy = false;
       await _recognizer.stopListening();
       if (mounted) setState(() => _listening = false);
     }
   }
 
   Future<void> _recordCloud() async {
+    if (_recording || !mounted) return;
+    final id = ++_recordingId;
     final caps = widget.state.capabilities;
+    _recording = true;
     final path = await caps.audioRecordStart();
+    try {
+      await _finishCloud(id, path);
+    } finally {
+      // Only remove the temporary audio file created for this recording.
+      if (RegExp(r'/vigil_clip_\d+\.m4a$').hasMatch(path)) {
+        try {
+          await File(path).delete();
+        } on FileSystemException {
+          // Already evicted or unavailable.
+        }
+      }
+    }
+  }
+
+  Future<void> _finishCloud(int id, String path) async {
+    if (!mounted || id != _recordingId) return;
+    final caps = widget.state.capabilities;
     if (path.isEmpty) {
+      _recording = false;
       if (!mounted) return;
       setState(() => _reply = 'The recorder could not start. Allow mic access in Settings.');
       return;
@@ -225,8 +259,10 @@ class _VoiceScreenState extends State<VoiceScreen> {
       });
     }
     await Future<void>.delayed(const Duration(seconds: 4));
+    if (!mounted || id != _recordingId) return;
     final clip = await caps.audioRecordStop();
-    if (!mounted) return;
+    if (!mounted || id != _recordingId) return;
+    _recording = false;
     setState(() {
       _listening = false;
       _busy = false;
@@ -245,11 +281,11 @@ class _VoiceScreenState extends State<VoiceScreen> {
       setState(() => _reply = 'Cloud ASR failed: $e');
       return;
     }
-    if (!mounted) return;
+    if (!mounted || id != _recordingId) return;
     if (text.isEmpty) {
       if (_handsFree) {
         await Future<void>.delayed(const Duration(milliseconds: 400));
-        if (mounted) await _recordCloud();
+        if (mounted && _handsFree && id == _recordingId) unawaited(_recordCloud());
         return;
       }
       setState(() => _reply = 'AssemblyAI heard nothing in that clip.');
@@ -301,7 +337,7 @@ class _VoiceScreenState extends State<VoiceScreen> {
     if (!_handsFree && _micClosedByUser) return;
     if (_sttEngine == 'assemblyai') {
       await Future<void>.delayed(const Duration(milliseconds: 400));
-      if (mounted) await _recordCloud();
+      if (mounted && _handsFree) unawaited(_recordCloud());
       return;
     }
     if (!_micReady) {

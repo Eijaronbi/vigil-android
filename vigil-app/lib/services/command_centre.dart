@@ -158,6 +158,12 @@ class CommandCentre {
       return const CommandResult.unknown('I did not catch that.');
     }
 
+    // Do not let fallbacks turn unsupported financial requests into UI steps.
+    if (RegExp(r'\b(opay|p2p|buy|sell|swap|withdraw|transfer|pay|payment|airtime)\b').hasMatch(text)) {
+      return const CommandResult(outcome: CommandOutcome.answered, mode: 'vigil',
+          spoken: 'No verified payment or exchange connection. No transaction was made.');
+    }
+
     // Compound launches must not silently drop every action after the label.
     if (RegExp(r'^(open|launch) facebook (and|then) ').hasMatch(text)) {
       if (!interactive) {

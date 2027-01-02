@@ -29,6 +29,15 @@ class Navigation extends DeviceCapabilityService {
 }
 
 void main() {
+  test('FR-RAMP-07 unlinked orders cannot fall through to an agent', () async {
+    final device = Navigation();
+    final router = CommandCentre(capabilities: device);
+    for (final text in ['buy 50 USDT', 'sell BTC via P2P', 'pay via Opay']) {
+      final result = await router.run(text, interactive: true);
+      expect(result.spoken, contains('No transaction'));
+    }
+    expect(device.events, isEmpty);
+  });
   test('FR-VOICE-20 compound actions require interactive mode and a reviewed sequence', () async {
     final device = Navigation();
     final router = CommandCentre(capabilities: device);
