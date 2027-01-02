@@ -361,6 +361,7 @@ class AppState extends ChangeNotifier {
           notifyListeners();
           return result.spoken;
         }
+        loop.cancel(); // An unrelated utterance invalidates the old approval.
       }
       if (loop.awaitingAnswer) {
         final result = await loop.handle(transcript);
@@ -565,6 +566,7 @@ class AppState extends ChangeNotifier {
     if (value) {
       await capabilities.agentStart();
     } else {
+      _agentLoop?.cancel();
       await capabilities.agentStop();
     }
     await _settings?.setInteractiveMode(value);
@@ -786,6 +788,10 @@ class AppState extends ChangeNotifier {
   }
 
   void logout() {
+    _agentLoop?.cancel();
+    interactiveMode = false;
+    unawaited(capabilities.agentStop());
+    unawaited(_settings?.setInteractiveMode(false));
     _auth?.logout();
     _liveSub?.cancel();
     _liveSub = null;
@@ -810,6 +816,8 @@ class AppState extends ChangeNotifier {
   @override
   void dispose() {
     _serverWatch?.cancel();
+    _agentLoop?.cancel();
+    unawaited(capabilities.agentStop());
     permissions.dispose();
     capabilities.dispose();
     _callSub?.cancel();

@@ -230,8 +230,10 @@ class AgentLoopService {
     required AgentPlanner planner,
     AgentStepRunner? runner,
     this.maxReplans = 3,
+    DateTime Function()? now,
     this.connectorStatuses = const [],
-  })  : _planner = planner,
+  })  : _now = now ?? DateTime.now,
+        _planner = planner,
         _runner = runner ?? DeviceAgentStepRunner();
 
   final AgentPlanner _planner;
@@ -260,6 +262,29 @@ class AgentLoopService {
   List<AgentStep> _pendingSteps = const [];
   AgentStep? _gatedStep;
   bool _active = false;
+  final DateTime Function() _now;
+  DateTime? _deadline;
+  int _generation = 0;
+  int _attempts = 0;
+
+  AgentLoopResult _stop(String reason) {
+    reset();
+    return AgentLoopResult(spoken: 'Task stopped. Please start again.', error: reason);
+  }
+
+  // Each await can yield to cancellation, logout or a replacement task.
+  AgentLoopResult? _check(int generation) {
+    if (generation != _generation) {
+      return const AgentLoopResult(spoken: 'Task cancelled.', error: 'cancelled');
+    }
+    if (!_now().isBefore(_deadline!)) return _stop('timeout');
+    return null;
+  }
+
+  Future<AgentLoopResult> _bounded(int generation, Future<AgentLoopResult> task) {
+    return task.timeout(_deadline!.difference(_now()), onTimeout: () =>
+        _check(generation) ?? _stop('timeout'));
+  }
 
   String get goal => _goal;
   String get pendingQuestion => _pendingQuestion;
@@ -269,7 +294,7 @@ class AgentLoopService {
 
   static bool isAffirmative(String text) {
     final t = text.toLowerCase().trim();
-    return RegExp(r'^(yes|yeah|yep|ok|okay|sure|go ahead|do it|confirm|please do)\b')
+    return RegExp(r'^(yes|yeah|yep|ok|okay|sure|go ahead|do it|confirm|please do)[.!]?$')
         .hasMatch(t);
   }
 
@@ -280,6 +305,9 @@ class AgentLoopService {
   }
 
   void reset() {
+    _generation++;
+    _attempts = 0;
+    _deadline = null;
     _goal = '';
     _pendingQuestion = '';
     _history.clear();
@@ -289,16 +317,20 @@ class AgentLoopService {
     _active = false;
   }
 
-  void cancel() {
-    _pendingQuestion = '';
-    _executed.clear();
-    _pendingSteps = const [];
-    _gatedStep = null;
-    _active = false;
+  void cancel() => reset();
+
+  Future<AgentLoopResult> handle(String transcript) async {
+    if (!awaitingAnswer) {
+      reset();
+      _deadline = _now().add(const Duration(seconds: 90));
+    }
+    final generation = ++_generation;
+    final stopped = _check(generation);
+    if (stopped != null) return stopped;
+    return _bounded(generation, _handle(transcript, generation));
   }
 
-  /// Handles one user utterance: ask the backend what to do, then run it.
-  Future<AgentLoopResult> handle(String transcript) async {
+  Future<AgentLoopResult> _handle(String transcript, int generation) async {
     final text = transcript.trim();
     if (text.isEmpty) {
       return const AgentLoopResult(spoken: 'I did not catch that.');
@@ -312,12 +344,16 @@ class AgentLoopService {
     _pendingQuestion = '';
 
     final observation = await _runner.observe();
+    final afterObserve = _check(generation);
+    if (afterObserve != null) return afterObserve;
     final turn = await _planner.plan(_request(
       transcript: text,
       pendingQuestion: asked,
       observation: observation,
       mode: asked.isNotEmpty || _goal.isNotEmpty ? 'continue' : 'start',
     ));
+    final afterPlan = _check(generation);
+    if (afterPlan != null) return afterPlan;
     if (turn == null) {
       return const AgentLoopResult(
         spoken: 'I could not reach the planner. Try again in a moment.',
@@ -367,8 +403,19 @@ class AgentLoopService {
     if (step == null) {
       return const AgentLoopResult(spoken: 'There is nothing to confirm.');
     }
+    final generation = _generation;
+    final stopped = _check(generation);
+    if (stopped != null) return stopped;
     _gatedStep = null;
+    return _bounded(generation, _confirm(step, generation));
+  }
+
+  Future<AgentLoopResult> _confirm(AgentStep step, int generation) async {
+    if (_attempts >= 20) return _stop('step_limit');
+    _attempts++;
     final result = await _runner.run(step);
+    final stopped = _check(generation);
+    if (stopped != null) return stopped;
     if (!result.ok) {
       _pendingSteps = const [];
       return AgentLoopResult(
@@ -448,11 +495,15 @@ class AgentLoopService {
     List<AgentStep> steps, {
     required String spoken,
   }) async {
+    final generation = _generation;
     var remaining = steps;
     var replans = 0;
     final said = <String>[];
 
     while (remaining.isNotEmpty) {
+      final stopped = _check(generation);
+      if (stopped != null) return stopped;
+      if (_attempts >= 20) return _stop('step_limit');
       final step = remaining.first;
 
       if (step.needsConfirmation) {
@@ -467,7 +518,10 @@ class AgentLoopService {
         );
       }
 
+      _attempts++;
       final result = await _runner.run(step);
+      final afterRun = _check(generation);
+      if (afterRun != null) return afterRun;
       _executed.add(step);
       if (result.spoken.isNotEmpty) said.add(result.spoken);
       if (result.ok) {
@@ -489,12 +543,16 @@ class AgentLoopService {
       replans++;
 
       final observation = await _runner.observe();
+      final afterObserve = _check(generation);
+      if (afterObserve != null) return afterObserve;
       final next = await _planner.plan(_request(
         transcript: 'continue',
         pendingQuestion: '',
         observation: observation,
         mode: 'continue',
       ));
+      final afterPlan = _check(generation);
+      if (afterPlan != null) return afterPlan;
       if (next == null || !next.isPlan) {
         return AgentLoopResult(
           spoken: next?.spoken ?? 'I got stuck and do not know what to do next.',

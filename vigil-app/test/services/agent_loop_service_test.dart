@@ -274,9 +274,49 @@ void main() {
       expect(runner.runSteps, isEmpty);
     });
 
+    test('FR-AGENT-06 stops before step 21 across confirmation', () async {
+      final runner = FakeRunner();
+      final loop = AgentLoopService(runner: runner, planner: FakePlanner([
+        planTurn([
+          ...List.filled(19, const AgentStep(action: AgentStepAction.readScreen)),
+          const AgentStep(action: AgentStepAction.call, contact: 'David'),
+          const AgentStep(action: AgentStepAction.tap, target: 'Search'),
+        ]),
+      ]));
+      expect((await loop.handle('call David')).confirm, isTrue);
+      expect((await loop.confirmPendingStep()).error, 'step_limit');
+      expect(runner.runSteps, hasLength(20));
+      expect(loop.active, isFalse);
+    });
+
+    test('FR-AGENT-06 cancellation invalidates outstanding observations', () async {
+      final runner = FakeRunner();
+      final planner = FakePlanner([planTurn([
+        const AgentStep(action: AgentStepAction.tap, target: 'Search'),
+      ])]);
+      final loop = AgentLoopService(runner: runner, planner: planner);
+      final pending = loop.handle('search');
+      loop.cancel();
+      expect((await pending).error, 'cancelled');
+      expect(planner.requests, isEmpty);
+      expect(runner.runSteps, isEmpty);
+    });
+
+    testWidgets('FR-AGENT-06 expires pending confirmations', (tester) async {
+      final runner = FakeRunner();
+      final loop = AgentLoopService(runner: runner, planner: FakePlanner([
+        planTurn([const AgentStep(action: AgentStepAction.call, contact: 'David')]),
+      ]), now: tester.binding.clock.now);
+      await loop.handle('call David');
+      await tester.pump(const Duration(seconds: 91));
+      expect((await loop.confirmPendingStep()).error, 'timeout');
+      expect(runner.runSteps, isEmpty);
+    });
+
     test('recognises yes and no answers', () {
       expect(AgentLoopService.isAffirmative('yes'), isTrue);
       expect(AgentLoopService.isAffirmative('go ahead'), isTrue);
+      expect(AgentLoopService.isAffirmative('yes but wait'), isFalse);
       expect(AgentLoopService.isAffirmative('no'), isFalse);
       expect(AgentLoopService.isNegative('no'), isTrue);
       expect(AgentLoopService.isNegative('cancel'), isTrue);
