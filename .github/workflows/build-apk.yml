@@ -169,11 +169,20 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: vigil-debug-${{ github.sha }}
+      - name: Allow runner access to KVM
+        run: sudo chown "$(id -un)" /dev/kvm
       - name: Boot isolated Android emulator and exercise installed app
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         env:
-          API: ${{ matrix.api }}
           DISPLAY_SPEC: ${{ matrix.display }}
-        run: bash tools/ci/run_avd.sh
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel
+          disable-animations: true
+          emulator-boot-timeout: 360
+          script: bash tools/ci/run_avd.sh
       - name: Preserve failure evidence
         if: failure()
         uses: actions/upload-artifact@v4

@@ -1,0 +1,48 @@
+name: Backend checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - run: bash tools/setup-backend.sh
+      - run: .venv/bin/python -m pytest -q tests/test_{llm_profile,agents_voice,voice_turn,llm_scorer,voice_tools}.py
+      - run: PATH="$PWD/.venv/bin:$PATH" bash tools/ci/backend_smoke.sh
+      - run: docker compose config -q && docker compose up --build --wait --wait-timeout 100
+      - run: curl -fsS http://127.0.0.1:8002/readyz
+      - if: always()
+        run: docker compose down
+  profile:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    outputs:
+      ready: ${{ steps.config.outputs.ready }}
+    steps:
+      - uses: actions/checkout@v5
+        with: {persist-credentials: false}
+      - id: config
+        env: &profile
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          VIGIL_LLM_PROVIDER: ${{ secrets.VIGIL_LLM_PROVIDER }}
+          VIGIL_LLM_MODEL: ${{ secrets.VIGIL_LLM_MODEL }}
+          VIGIL_LLM_BASE_URL: ${{ secrets.VIGIL_LLM_BASE_URL }}
+        run: bash tools/ci/check_secrets.sh NVIDIA_API_KEY VIGIL_LLM_PROVIDER VIGIL_LLM_MODEL VIGIL_LLM_BASE_URL
+  live-llm:
+    needs: profile
+    if: needs.profile.outputs.ready == 'true' && github.event_name == 'push'
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - run: pip install -c backend/requirements.lock httpx pydantic-settings
+      - run: python -m tools.ci.live_llm
+        env: *profile
