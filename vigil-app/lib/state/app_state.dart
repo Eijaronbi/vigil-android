@@ -788,6 +788,9 @@ class AppState extends ChangeNotifier {
   }
 
   void logout() {
+    _serverWatch?.cancel();
+    _serverWatch = null;
+    offlineMode = false;
     _agentLoop?.cancel();
     interactiveMode = false;
     unawaited(capabilities.agentStop());

@@ -302,13 +302,14 @@ void main() {
       expect(runner.runSteps, isEmpty);
     });
 
-    testWidgets('FR-AGENT-06 expires pending confirmations', (tester) async {
+    test('FR-AGENT-06 expires pending confirmations', () async {
+      var now = DateTime.utc(2027);
       final runner = FakeRunner();
       final loop = AgentLoopService(runner: runner, planner: FakePlanner([
         planTurn([const AgentStep(action: AgentStepAction.call, contact: 'David')]),
-      ]), now: tester.binding.clock.now);
+      ]), now: () => now);
       await loop.handle('call David');
-      await tester.pump(const Duration(seconds: 91));
+      now = now.add(const Duration(seconds: 91));
       expect((await loop.confirmPendingStep()).error, 'timeout');
       expect(runner.runSteps, isEmpty);
     });
