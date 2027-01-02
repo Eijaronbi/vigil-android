@@ -237,3 +237,10 @@
   llama-3.3-70b-versatile Groq model.
 - Tests: Flutter 209/209 (13 new), analyze clean; backend 154/154, ruff clean;
   release Kotlin compile BUILD SUCCESSFUL.
+
+## Session 2027-01-02 — Android release checks
+- Changed: auth, agent lifecycle, native probes, bridge serialization, Android config and APK workflow. See production/CONFORMANCE.md for the acceptance gap.
+- Tests: python -m pytest -q --ignore=tests/test_e2e_live.py → 269 passed, 3 warnings; node --test wa-bridge/test/*.js → 2 passed.
+- Device: not run (no SDK/device locally). Follow the PR checks for Flutter and release compilation.
+- Blocked: direct Actions dispatch denied; signing and live external services unverified.
+- Next: verify PR artifacts, then configure the HTTPS origin and signing secrets for a trusted build. Do not distribute legacy binaries.

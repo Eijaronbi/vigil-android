@@ -1,5 +1,26 @@
 # Vigil — PRD conformance matrix
 
+## Release branch delta — 2027-01-02
+
+Not production accepted. The historical matrix below is an implementation
+inventory, **not** evidence of end-to-end acceptance.
+
+- AUTH: compatibility email routes now use Argon2id, successful legacy login
+  upgrades bcrypt, and shared free login is development-only. Production tenant
+  mapping, rotation across the app, and live Clerk/Postgres isolation remain open.
+- CON: per-sid lifecycle serialization in one bridge process; live QR, reconnect
+  and cross-process ownership still need evidence. MSG/AS/AUD: recheck delivery,
+  agent contracts and append-only audit against real infrastructure.
+- VOICE/CAP: independent timeouts, concurrent passive capability checks; device
+  QA still required. Verify accessibility configuration, screen-off voice,
+  lock-screen replies, permission changes, battery and latency on Android.
+- AGENT: bounded Dart plans, stale result rejection, no passive event cache and
+  initial sensitive-tree checks. These are not comprehensive secure-screen or
+  payment controls. Missing OPAY replay, confirmation ledger and audit export.
+- RAMP and business metering/billing remain open. No financial release.
+
+## Historical baseline
+
 Last updated: 2027-01-01 (UTC) · Build `91b1193e` (main)
 
 Artifact: `vigil-apk-91b1193e54e32ccc02d461fec91fa5c385a23a98` — GitHub Actions run
