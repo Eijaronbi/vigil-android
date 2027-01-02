@@ -213,6 +213,11 @@ class DeviceCapabilityService {
   Future<bool> agentOpenApp(String label) async =>
       await _invoke<bool>('agent_open_app', {'label': label}) ?? false;
 
+  static const facebookNavigateMethod = 'facebook_navigate';
+
+  Future<bool> navigateFacebook(String action) async =>
+      await _invoke<bool>(facebookNavigateMethod, {'action': action}) ?? false;
+
   Future<bool> agentTap(String query) async =>
       await _invoke<bool>('agent_tap', {'query': query}) ?? false;
 

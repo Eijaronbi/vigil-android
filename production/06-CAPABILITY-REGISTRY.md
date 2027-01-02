@@ -270,3 +270,11 @@ Adding a capability requires, in one PR:
 
 Removing a capability requires a deprecation note and a migration for any saved
 automation that references it.
+
+### FR-VOICE-14/20 — `facebook_navigate`
+
+Requires the Android accessibility grant, a live interactive session, an unlocked
+phone, and the Facebook foreground package. Accepts `action` = home, friends,
+notifications, menu, reels, up or down. Only unambiguous exact navigation labels
+or scrolling are supported; no posting, text entry, financial actions or screen
+export. Returns false on mismatch. Device acceptance is pending.

@@ -489,6 +489,9 @@ class VigilVoicePlugin :
                 }
                 result.success(VigilAccessibilityService.openApp(label))
             }
+            "facebook_navigate" -> result.success(
+                VigilAccessibilityService.navigateFacebook(call.argument<String>("action").orEmpty())
+            )
             "agent_tap" -> {
                 val query = call.argument<String>("query")
                 if (query.isNullOrEmpty()) {

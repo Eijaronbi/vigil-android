@@ -158,6 +158,38 @@ class CommandCentre {
       return const CommandResult.unknown('I did not catch that.');
     }
 
+    // Compound launches must not silently drop every action after the label.
+    if (RegExp(r'^(open|launch) facebook (and|then) ').hasMatch(text)) {
+      if (!interactive) {
+        return const CommandResult(outcome: CommandOutcome.answered,
+            spoken: 'Enable interactive mode to navigate Facebook.', mode: 'agent');
+      }
+      final actions = text.split(RegExp(r' (?:and then|and|then) ')).skip(1)
+          .map((part) => part.replaceFirst(RegExp(r'^(?:tap|open|go to|swipe|scroll) '), ''))
+          .toList();
+      const allowed = {'home', 'friends', 'notifications', 'menu', 'reels', 'up', 'down'};
+      if (actions.isEmpty || actions.length > 4 || !actions.every(allowed.contains)) {
+        return const CommandResult(outcome: CommandOutcome.answered,
+            spoken: 'I can navigate Facebook tabs and scroll, not submit or post.', mode: 'agent');
+      }
+      if (!await _capabilities.launchApp('com.facebook.katana')) {
+        return const CommandResult.unknown('Could not open Facebook.');
+      }
+      for (final action in actions) {
+        var moved = false;
+        for (var attempt = 0; attempt < 5; attempt++) {
+          await Future<void>.delayed(const Duration(milliseconds: 400));
+          if (await _capabilities.navigateFacebook(action)) {
+            moved = true;
+            break;
+          }
+        }
+        if (!moved) return CommandResult.unknown('Stopped at $action. Check Facebook and accessibility access.');
+      }
+      return const CommandResult(outcome: CommandOutcome.executed,
+          spoken: 'Facebook accepted the navigation actions.', mode: 'agent');
+    }
+
     CommandResult? missed;
 
     void keep(CommandResult? result) {

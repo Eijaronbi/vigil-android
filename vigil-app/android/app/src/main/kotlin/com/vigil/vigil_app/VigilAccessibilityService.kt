@@ -33,10 +33,7 @@ class VigilAccessibilityService : AccessibilityService() {
         runCatching { registerReceiver(speedReceiver, IntentFilter(ACTION_SET_SPEED)) }
 
         serviceInfo = serviceInfo.apply {
-            eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
-                AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED or
-                AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED or
-                AccessibilityEvent.TYPE_VIEW_CLICKED
+            eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
             feedbackType = AccessibilityServiceInfo.FEEDBACK_GENERIC
             notificationTimeout = 100
             flags = AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS or
@@ -54,12 +51,17 @@ class VigilAccessibilityService : AccessibilityService() {
     )
 
     // Fail closed on incomplete scans. Inspect field metadata before any text.
-    private fun safeRoot(): AccessibilityNodeInfo? {
-        if (!agentSessionActive) return null
+    private fun safeRoot(navigation: Boolean = false): AccessibilityNodeInfo? {
+        // Only the reviewed navigation path may use the new window capability.
+        // Never expose a third-party tree to an unconstrained planner.
+        if (!navigation || !agentSessionActive) return null
+        if (getSystemService(android.app.KeyguardManager::class.java)?.isDeviceLocked != false) return null
         val root = rootInActiveWindow ?: return null
+        if (root.packageName?.toString() != "com.facebook.katana") return null
         var remaining = 512
         fun safe(node: AccessibilityNodeInfo, depth: Int): Boolean {
-            if (--remaining < 0 || depth > MAX_DEPTH || node.isPassword) return false
+            remaining -= 1
+            if (remaining < 0 || depth > 24 || node.isPassword) return false
             if (sensitive.containsMatchIn(node.contentDescription ?: "")) return false
             if (!node.isEditable && sensitive.containsMatchIn(node.text ?: "")) return false
             for (i in 0 until node.childCount) {
@@ -171,6 +173,33 @@ class VigilAccessibilityService : AccessibilityService() {
             } catch (_: Exception) {
                 false
             }
+        }
+
+        /** Local-only, exact and unambiguous navigation. Never type or submit. */
+        fun navigateFacebook(action: String): Boolean {
+            val service = instance ?: return false
+            val root = service.safeRoot(navigation = true) ?: return false
+            if (action == "up" || action == "down") {
+                val target = findScrollable(root) ?: return false
+                return target.performAction(if (action == "up")
+                    AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD else AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+            }
+            if (action !in setOf("home", "friends", "notifications", "menu", "reels")) return false
+            val candidates = mutableListOf<AccessibilityNodeInfo>()
+            fun walk(node: AccessibilityNodeInfo, depth: Int) {
+                if (depth > 24 || candidates.size > 1) return
+                if (node.isVisibleToUser && node.isEnabled && node.isClickable && !node.isEditable &&
+                    node.packageName?.toString() == "com.facebook.katana" &&
+                    node.contentDescription?.toString()?.trim()?.lowercase() == action) {
+                    candidates.add(node)
+                }
+                for (i in 0 until node.childCount) node.getChild(i)?.let { walk(it, depth + 1) }
+            }
+            walk(root, 0)
+            val target = candidates.singleOrNull() ?: return false
+            return agentSessionActive && target.refresh() &&
+                target.contentDescription?.toString()?.trim()?.lowercase() == action &&
+                target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
         }
 
         fun tapText(query: String): Boolean {
@@ -295,7 +324,7 @@ class VigilAccessibilityService : AccessibilityService() {
                 onDone?.invoke(false)
                 return false
             }
-            val root = service.safeRoot()
+            val root = service.safeRoot(navigation = true)
             if (root == null) {
                 onDone?.invoke(false)
                 return false
@@ -323,7 +352,7 @@ class VigilAccessibilityService : AccessibilityService() {
         fun scroll(direction: String, slow: Boolean): Boolean {
             val service = instance ?: return false
             if (!agentSessionActive) return false
-            val root = service.safeRoot() ?: return false
+            val root = service.safeRoot(navigation = true) ?: return false
             val scrollable = findScrollable(root) ?: return false
             val action = if (direction == "up") {
                 AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD

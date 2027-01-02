@@ -14,7 +14,31 @@ class Player extends DeviceCapabilityService {
   }
 }
 
+class Navigation extends DeviceCapabilityService {
+  final events = <String>[];
+  @override
+  Future<bool> launchApp(String packageName) async {
+    events.add(packageName);
+    return true;
+  }
+  @override
+  Future<bool> navigateFacebook(String action) async {
+    events.add(action);
+    return true;
+  }
+}
+
 void main() {
+  test('FR-VOICE-20 compound actions require interactive mode and a reviewed sequence', () async {
+    final device = Navigation();
+    final router = CommandCentre(capabilities: device);
+    const request = 'open Facebook and tap notifications then scroll down';
+    await router.run(request);
+    await router.run('open Facebook and post a message', interactive: true);
+    expect(device.events, isEmpty);
+    await router.run(request, interactive: true);
+    expect(device.events, ['com.facebook.katana', 'notifications', 'down']);
+  });
   test('FR-VOICE-01 exact custom phrase, punctuation and ambient speech', () {
     String? hear(String text) => WakePolicy.command(text, 'Hey Vigil', locked: false);
     expect(hear('HEY  Vigil, open Facebook.'), 'open Facebook');
