@@ -111,7 +111,8 @@ async def summarize_call(
 
     scorer = LLMScorer(providers[0]["key"], providers[0]["model"], providers[0]["url"])
     try:
-        result = await scorer._score_once(
+        result = await scorer.score(
+            providers=providers,
             text=(
                 f"Voice-mail transcript from {rec.caller}:\n{rec.text}\n\n"
                 "Summarize this in 2-3 plain sentences: who called, what they wanted, "
@@ -156,7 +157,8 @@ async def summarize_all(
 
     scorer = LLMScorer(providers[0]["key"], providers[0]["model"], providers[0]["url"])
     try:
-        result = await scorer._score_once(
+        result = await scorer.score(
+            providers=providers,
             text=(
                 f"Here are recent voice-mail call messages:\n{transcripts}\n\n"
                 "Give a concise digest: who called, the key topics, and any urgent "

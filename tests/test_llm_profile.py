@@ -26,7 +26,6 @@ def test_primary_and_fallbacks(profile):
         assert providers[0]['model'] == profile.vigil_llm_model
         assert providers[0]['base_url'] == 'https://integrate.api.nvidia.com/v1'
         assert 'groq' in [p['name'] for p in providers[1:]]
-    assert chat._stream_provider().model == profile.vigil_llm_model
     assert profile.scoring_chain('groq')[0]['model'] == profile.vigil_llm_model
 
 
@@ -59,3 +58,27 @@ def test_policy_is_shared():
         assert POLICY in prompt
         for word in ('Connectors', 'Voice UI', 'overlay', 'locked', 'P2P', 'Remote PC'):
             assert word in prompt
+
+
+async def test_stream_fallback(profile, monkeypatch):
+    seen = []
+
+    async def stream(self, messages):
+        seen.append(self.model)
+        if len(seen) == 2:
+            yield 'ok'
+
+    monkeypatch.setattr(chat.OpenAIProvider, 'stream', stream)
+    assert [part async for part in chat._stream_with_fallback([])] == ['ok']
+    assert seen == [profile.vigil_llm_model, profile.nvidia_fast_model]
+
+
+async def test_auto_reply_fallback(profile, monkeypatch):
+    from backend.routers import sources
+    monkeypatch.setattr(sources, 'settings', profile)
+    with patch('httpx.AsyncClient.post') as post:
+        post.side_effect = [httpx.ReadTimeout('timeout'), httpx.Response(
+            200, request=httpx.Request('POST', 'https://example.invalid'),
+            json={'choices': [{'message': {'content': 'ok'}}]})]
+        assert await sources._generate_reply('hi', 'user', 'group', 'telegram') == 'ok'
+        assert post.call_args_list[0].kwargs['json']['model'] == profile.vigil_llm_model

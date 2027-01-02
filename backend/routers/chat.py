@@ -595,20 +595,27 @@ class StreamRequest(BaseModel):
     message: str
 
 
-def _stream_provider() -> OpenAIProvider:
-    providers = _get_providers()
-    selected = settings.preferred_llm() or next((item for item in providers if item["name"] == "openai"), None)
-    if selected is None and providers:
-        selected = providers[0]
-    if selected is None:
-        from backend.core.errors import AppError
+async def _stream_with_fallback(messages):
+    from backend.core.errors import AppError
 
+    providers = _get_providers()
+    if not settings.preferred_llm():
+        providers = sorted(providers, key=lambda p: p["name"] != "openai")
+    if not providers:
         raise AppError("config_error", "No LLM provider is configured.", 503)
-    return OpenAIProvider(
-        api_key=selected["api_key"],
-        base_url=selected["base_url"],
-        model=selected["model"],
-    )
+    for cfg in providers:
+        provider = OpenAIProvider(api_key=cfg["api_key"], base_url=cfg["base_url"], model=cfg["model"])
+        started = False
+        try:
+            async for delta in provider.stream(messages):
+                started = True
+                yield delta
+            if started:
+                return
+        except AppError:
+            if started:  # Never splice two providers into one response.
+                raise
+    raise AppError("provider_error", "No provider returned a stream.", 502)
 
 
 @router.post("/stream")
@@ -623,7 +630,6 @@ async def chat_stream(
         {"role": "user", "content": f"Current data:\n{context}"},
         {"role": "user", "content": body.message},
     ]
-    provider = _stream_provider()
     pool_key = f"user:{current_user.id}"
     role = "admin" if getattr(current_user, "auth_method", "") == "admin" else "user"
 
@@ -634,7 +640,7 @@ async def chat_stream(
             yield "data: [DONE]\n\n"
             return
         try:
-            async for delta in provider.stream(messages):
+            async for delta in _stream_with_fallback(messages):
                 yield f"data: {json.dumps({'delta': delta})}\n\n"
             yield "data: [DONE]\n\n"
         except Exception as exc:
