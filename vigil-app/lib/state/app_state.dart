@@ -58,6 +58,7 @@ class AppState extends ChangeNotifier {
   List<AgentSession> agentSessions = [];
   bool interactiveMode = false;
   bool offlineMode = false;
+  bool overlayActive = false;
   Timer? _serverWatch;
   String? _baseUrl;
   StreamSubscription<FeedItem>? _liveSub;
@@ -188,6 +189,7 @@ class AppState extends ChangeNotifier {
     await loadAgentServers();
     unawaited(permissions.refresh());
     unawaited(loadNotifications());
+    unawaited(ensureOverlay());
     _subscribeLive();
     _wireNative();
     notifyListeners();
@@ -212,6 +214,7 @@ class AppState extends ChangeNotifier {
       unawaited(_announceCall(e.args));
     });
     _wakeSub = NativeEventBus.instance.forMethod('wake_result').listen((e) {
+      if (e.args['partial'] == true) return;
       final text = e.args['text']?.toString() ?? '';
       if (text.isEmpty) return;
       unawaited(handleVoiceCommand(text));
@@ -229,6 +232,7 @@ class AppState extends ChangeNotifier {
         ...notifications.where((n) => n.key != entry.key),
       ].take(50).toList();
       notifyListeners();
+      if (_speakNewMessages) unawaited(_announceNotification(entry));
     });
     _notifRemovedSub =
         NativeEventBus.instance.forMethod('notification_removed').listen((e) {
@@ -688,6 +692,32 @@ class AppState extends ChangeNotifier {
       return value.map((e) => e.toString()).where((e) => e.isNotEmpty).toList();
     }
     return const [];
+  }
+
+  /// Draws the always-on overlay above other apps when the user allowed
+  /// display-over-other-apps. Safe to call on every resume.
+  Future<bool> ensureOverlay() async {
+    if (!await capabilities.overlayCanDraw()) return false;
+    final ok = await capabilities.overlayStart();
+    if (ok != overlayActive) {
+      overlayActive = ok;
+      notifyListeners();
+    }
+    return ok;
+  }
+
+  Future<void> _announceNotification(NotificationEntry entry) async {
+    final app = entry.appLabel.isEmpty ? 'Notification' : entry.appLabel;
+    final title = entry.title.trim();
+    final body = entry.body.trim();
+    final text = title.isEmpty ? '$app: $body' : '$app. $title';
+    if (text.trim().isEmpty) return;
+    final svc = _speak;
+    if (svc != null) {
+      await svc.speakMostRecent(text);
+      return;
+    }
+    await _tts?.speak(text);
   }
 
   /// Pulls the notifications the native listener has buffered so the stream is

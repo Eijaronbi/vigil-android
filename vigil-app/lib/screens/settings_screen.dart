@@ -26,6 +26,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late final TextEditingController _urlController;
   bool _autoReply = true;
   bool _paused = false;
+  bool _overlayOn = false;
 
   static const _caps = <(IconData, String, String)>[
     (Icons.mic, 'Wake word', 'voice-triggered commands'),
@@ -47,6 +48,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     super.initState();
     _urlController = TextEditingController(
         text: widget.store?.getBaseUrl() ?? 'http://localhost:8002');
+    _overlayOn = widget.state.overlayActive;
     widget.state.addListener(_onStateChanged);
   }
 
@@ -58,7 +60,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   void _onStateChanged() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {
+      _overlayOn = widget.state.overlayActive;
+    });
+  }
+
+  Future<void> _onOverlayChanged(bool value) async {
+    if (value) {
+      final ok = await widget.state.ensureOverlay();
+      if (!mounted) return;
+      setState(() => _overlayOn = ok);
+      if (!ok) {
+        await widget.state.permissions.openSettings('overlay');
+      }
+      return;
+    }
+    await widget.state.capabilities.overlayStop();
+    widget.state.overlayActive = false;
+    if (mounted) setState(() => _overlayOn = false);
   }
 
   void _saveUrl(String value) {
@@ -132,6 +152,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   subtitle: 'read alerts aloud',
                   value: widget.state.speakNewMessages,
                   onChanged: widget.state.setSpeakNewMessages,
+                ),
+                TermToggle(
+                  title: 'Always-on overlay',
+                  subtitle: 'talk to Vigil from any app',
+                  value: _overlayOn,
+                  onChanged: _onOverlayChanged,
                 ),
                 TermToggle(
                   title: 'Pause all',

@@ -56,7 +56,7 @@ class _VoiceScreenState extends State<VoiceScreen> {
   bool _micClosedByUser = false;
   String _transcript = '';
   String _reply = '';
-  String _sttEngine = 'assemblyai';
+  String _sttEngine = 'device';
   bool _assemblyaiReady = false;
 
   List<Map<String, dynamic>> _voices = const [];
@@ -286,6 +286,7 @@ class _VoiceScreenState extends State<VoiceScreen> {
     await _recognizer.setRestartSuppression(true);
     try {
       await _ttsSvc.speak(spoken).timeout(const Duration(seconds: 8));
+      await _ttsSvc.waitUntilDone(timeout: const Duration(seconds: 20));
     } catch (_) {}
     if (mounted) setState(() => _speaking = false);
     await _recognizer.setRestartSuppression(false);

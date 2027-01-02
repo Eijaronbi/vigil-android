@@ -1,9 +1,14 @@
 package com.vigil.vigil_app
 
 import android.annotation.SuppressLint
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
@@ -55,16 +60,11 @@ class VigilOverlayService : Service() {
             } else true
 
         fun start(context: Context) {
-            val intent = Intent(context, VigilOverlayService::class.java).setAction(ACTION_START)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(intent)
-            } else {
-                context.startService(intent)
-            }
+            deliver(context, Intent(context, VigilOverlayService::class.java).setAction(ACTION_START))
         }
 
         fun stop(context: Context) {
-            context.startService(Intent(context, VigilOverlayService::class.java).setAction(ACTION_STOP))
+            deliver(context, Intent(context, VigilOverlayService::class.java).setAction(ACTION_STOP))
         }
 
         fun postStatus(context: Context, listening: Boolean, status: String, multiplier: Int) {
@@ -73,21 +73,37 @@ class VigilOverlayService : Service() {
                 .putExtra(EXTRA_LISTENING, listening)
                 .putExtra(EXTRA_STATUS, status)
                 .putExtra(EXTRA_MULTIPLIER, multiplier)
-            context.startService(intent)
+            deliver(context, intent)
+        }
+
+        private fun deliver(context: Context, intent: Intent) {
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    context.startForegroundService(intent)
+                } else {
+                    context.startService(intent)
+                }
+            } catch (_: Exception) {
+            }
         }
 
         const val ACTION_STATUS = "com.vigil.vigil_app.OVERLAY_STATUS"
+        private const val CHANNEL_ID = "vigil_overlay"
+        private const val NOTIFICATION_ID = 4712
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
+        createChannel()
+        ensureForeground()
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         buildOverlay()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        ensureForeground()
         when (intent?.action) {
             ACTION_STOP -> {
                 removeOverlay()
@@ -246,9 +262,17 @@ class VigilOverlayService : Service() {
     private fun toggleListening() {
         listening = !listening
         renderListening()
-        startService(Intent(this, VigilForegroundService::class.java).apply {
+        val intent = Intent(this, VigilForegroundService::class.java).apply {
             putExtra(VigilForegroundService.EXTRA_START_LISTENING, listening)
-        })
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(intent)
+            } else {
+                startService(intent)
+            }
+        } catch (_: Exception) {
+        }
     }
 
     private fun renderListening() {
@@ -277,6 +301,57 @@ class VigilOverlayService : Service() {
     /** Called by the swipe loop so the overlay can show the live speed. */
     fun showSpeeds() {
         speedRow?.visibility = View.VISIBLE
+    }
+
+    private fun createChannel() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+        val channel = NotificationChannel(
+            CHANNEL_ID,
+            "Vigil overlay",
+            NotificationManager.IMPORTANCE_LOW
+        ).apply {
+            description = "Keeps the always-on voice overlay above other apps"
+            setShowBadge(false)
+        }
+        manager?.createNotificationChannel(channel)
+    }
+
+    private fun ensureForeground() {
+        val notification = buildNotification()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startForeground(
+                NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            )
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+    }
+
+    private fun buildNotification(): Notification {
+        val launch = packageManager.getLaunchIntentForPackage(packageName)
+        val pending = if (launch != null) {
+            PendingIntent.getActivity(
+                this,
+                0,
+                launch,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        } else null
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(this, CHANNEL_ID)
+        } else {
+            Notification.Builder(this)
+        }
+        return builder
+            .setContentTitle("Vigil")
+            .setContentText("Overlay active — tap the pill to talk")
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setOngoing(true)
+            .setContentIntent(pending)
+            .build()
     }
 
     private fun removeOverlay() {

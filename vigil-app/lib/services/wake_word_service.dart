@@ -12,6 +12,7 @@ class WakeWordService {
   /// Final + partial transcripts the native recognizer emits as `wake_result`.
   Stream<String> get transcripts => NativeEventBus.instance
       .forMethod('wake_result')
+      .where((e) => e.args['partial'] != true)
       .map((e) => e.args['text']?.toString() ?? '')
       .where((t) => t.isNotEmpty);
 
