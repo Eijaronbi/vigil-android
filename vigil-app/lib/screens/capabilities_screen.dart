@@ -34,20 +34,24 @@ class _CapabilitiesScreenState extends State<CapabilitiesScreen> {
 
   Future<void> _probe() async {
     setState(() => _loading = true);
-    final probes = <_Probe>[];
+    final checks = <Future<_Probe>>[];
+    final access = _capabilities.checkSetting('accessibility');
 
-    Future<void> add(
+    Future<_Probe> check(
         String label, Future<({String detail, bool ready})> Function() probe) async {
       try {
         final result = await probe();
-        probes.add(_Probe(label, result.detail, result.ready));
+        return _Probe(label, result.detail, result.ready);
       } catch (e) {
-        probes.add(_Probe(label, 'could not be checked: $e', false));
+        return _Probe(label, 'could not be checked: $e', false);
       }
-      if (mounted) setState(() {});
     }
 
-    await add('Torch', () async {
+    void add(String label, Future<({String detail, bool ready})> Function() probe) {
+      checks.add(check(label, probe));
+    }
+
+    add('Torch', () async {
       final torch = await _capabilities.torchAvailable();
       return (
         detail: torch
@@ -57,7 +61,7 @@ class _CapabilitiesScreenState extends State<CapabilitiesScreen> {
       );
     });
 
-    await add('Microphone', () async {
+    add('Microphone', () async {
       final mic = await _capabilities.checkSetting('microphone');
       return (
         detail: mic
@@ -67,7 +71,7 @@ class _CapabilitiesScreenState extends State<CapabilitiesScreen> {
       );
     });
 
-    await add('Notifications', () async {
+    add('Notifications', () async {
       final on = await _capabilities.checkSetting('notifications');
       return (
         detail: on ? 'alerts reach you' : 'blocked - alerts stay silent',
@@ -75,7 +79,7 @@ class _CapabilitiesScreenState extends State<CapabilitiesScreen> {
       );
     });
 
-    await add('Notification access', () async {
+    add('Notification access', () async {
       final on = await _capabilities.checkSetting('notification_access');
       return (
         detail: on
@@ -85,18 +89,17 @@ class _CapabilitiesScreenState extends State<CapabilitiesScreen> {
       );
     });
 
-    final accessibility = await _capabilities.checkSetting('accessibility');
 
-    await add('Accessibility', () async {
+    add('Accessibility', () async {
       return (
-        detail: accessibility
+        detail: await access
             ? 'screen reading and tapping are on'
             : 'off - interactive mode stays off',
-        ready: accessibility,
+        ready: await access,
       );
     });
 
-    await add('Contacts', () async {
+    add('Contacts', () async {
       final on = await _capabilities.checkSetting('contacts');
       return (
         detail: on
@@ -106,7 +109,7 @@ class _CapabilitiesScreenState extends State<CapabilitiesScreen> {
       );
     });
 
-    await add('Calling', () async {
+    add('Calling', () async {
       final on = await _capabilities.checkSetting('call_phone');
       return (
         detail: on
@@ -116,14 +119,15 @@ class _CapabilitiesScreenState extends State<CapabilitiesScreen> {
       );
     });
 
-    await add('Battery', () async {
+    add('Battery', () async {
       final battery = await _capabilities.batteryLevel();
       return (detail: '$battery percent', ready: battery > 0);
     });
 
-    await add('Volume', () async {
-      final volume = await _capabilities.volumeGet();
-      final volumeMax = await _capabilities.volumeMax();
+    add('Volume', () async {
+      final levels = await Future.wait([_capabilities.volumeGet(), _capabilities.volumeMax()]);
+      final volume = levels.first;
+      final volumeMax = levels.last;
       return (
         detail: volumeMax > 0
             ? '$volume of $volumeMax'
@@ -132,32 +136,27 @@ class _CapabilitiesScreenState extends State<CapabilitiesScreen> {
       );
     });
 
-    await add('Media control', () async {
-      final playing = await _capabilities.mediaPlay();
+    add('Media control', () async {
+      final playing = await _capabilities.mediaPosition() != null;
       return (
         detail: playing
             ? 'a media session answered'
             : 'no media session is active right now',
-        ready: true,
+        ready: playing,
       );
     });
 
-    await add('Call state', () async {
+    add('Call state', () async {
       final callState = await _capabilities.callState();
-      return (detail: callState, ready: true);
+      return (detail: callState, ready: callState != 'unknown');
     });
 
-    await add('Clipboard', () async {
-      final clipboard = await _capabilities.clipboardRead();
-      return (
-        detail: clipboard == null || clipboard.isEmpty
-            ? 'empty'
-            : 'holds ${clipboard.length} characters',
-        ready: true,
-      );
+    add('Clipboard', () async {
+      // Probing must not read private clipboard contents.
+      return (detail: 'checked only when requested', ready: false);
     });
 
-    await add('App launcher', () async {
+    add('App launcher', () async {
       final apps = await _capabilities.appList();
       return (
         detail: '${apps.length} apps visible',
@@ -165,17 +164,17 @@ class _CapabilitiesScreenState extends State<CapabilitiesScreen> {
       );
     });
 
-    await add('Screen reading', () async {
+    add('Screen reading', () async {
       final screen = await _capabilities.screenText();
       return (
         detail: screen == null || screen.trim().isEmpty
             ? 'no text on screen right now'
             : 'reading the screen works',
-        ready: accessibility,
+        ready: await access && screen != null && screen.trim().isNotEmpty,
       );
     });
 
-    await add('Command overlay', () async {
+    add('Command overlay', () async {
       final overlay = await _capabilities.checkSetting('overlay');
       return (
         detail: overlay ? 'allowed' : 'not allowed',
@@ -183,6 +182,7 @@ class _CapabilitiesScreenState extends State<CapabilitiesScreen> {
       );
     });
 
+    final probes = await Future.wait(checks);
     if (!mounted) return;
     setState(() {
       _probes = probes;
