@@ -26,6 +26,7 @@ inventory, **not** evidence of end-to-end acceptance.
 | FR-LLM-01 | Profile tested | `backend/config.py`, routers, classifier, `tests/test_llm_profile.py`. CI push 53252647969 returned a nonempty live completion. Check production latency and fallback with real account quotas. |
 | FR-LLM-02 | Partial | `backend/assistant_policy.py` version 2027-01-02.1 shared by agent, intent and chat. Prompt coverage is not runtime authorization. Adversarial and live device cases remain. |
 | FR-CON-VOICE | Partial | Named routing in `command_centre.dart`, connectors screen and `backend/voice_tools.py`; live auth, execution and revoke evidence required per connector. |
+| FR-PERM | Implemented; device verification pending | `VigilPermissions.kt`, `MainActivity.kt`, `VigilPlaybackService.kt`, Music and onboarding. See `docs/ANDROID_CI.md` for API split, Settings destinations and test coverage. Verify manual toggles, revocation, actual audio and UI parity on hardware. |
 | FR-UI-VOICE / FR-LOCK | Partial | Facebook navigation subset and `VigilOverlayService.kt`; verify actual UI, OPAY barriers, microphone, wake, overlay revocation and locked privacy on device. |
 | FR-P2P | Blocked | Command centre declines unsupported transactions. Partner, confirmation ledger and settlement flow not accepted. |
 | FR-PC | Partial | Attended RustDesk launch only; no demonstrated cross-country pairing, Excel, CSV or file operations. Reverse direction tracked outside this repo. |

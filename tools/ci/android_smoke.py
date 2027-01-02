@@ -1,4 +1,5 @@
 """Exercise the actual installed debug APK on a fresh, offline Android AVD."""
+import os
 import re
 import subprocess
 import time
@@ -18,7 +19,7 @@ def locate(tree, label):
         if node.get('package') != PACKAGE:
             continue
         labels = (node.get('text', '') + '\n' + node.get('content-desc', '')).lower()
-        if label.lower() not in map(str.strip, labels.splitlines()):
+        if label.lower() not in (line.strip().removeprefix('$ ') for line in labels.splitlines()):
             continue
         x, y, right, bottom = map(int, re.findall(r'-?\d+', node.get('bounds')))
         if right > x and bottom > y:
@@ -44,10 +45,106 @@ def wait_for(label, scroll=False):
     raise AssertionError(f'Vigil did not display {label!r}')
 
 
+def tap(label, scroll=True):
+    adb('shell', 'input', 'tap', *wait_for(label, scroll=scroll))
+
+
+def runtime_grant(label, permission):
+    def granted():
+        return f'android.permission.{permission}: granted=true' in adb('shell', 'dumpsys', 'package', PACKAGE)
+
+    if not granted():
+        tap('Grant ' + label)
+        for _ in range(5):
+            time.sleep(1)
+            if granted():
+                break
+            adb('shell', 'uiautomator', 'dump', '/sdcard/grant.xml')
+            tree = ET.fromstring(adb('exec-out', 'cat', '/sdcard/grant.xml'))
+            for node in tree.iter('node'):
+                if node.get('package') not in ('com.android.permissioncontroller', 'com.google.android.permissioncontroller'):
+                    continue
+                if node.get('resource-id', '').split('/')[-1] not in (
+                        'permission_allow_button', 'permission_allow_foreground_only_button'):
+                    continue
+                left, top, right, bottom = map(int, re.findall(r'\d+', node.get('bounds')))
+                adb('shell', 'input', 'tap', (left+right)//2, (top+bottom)//2)
+                break
+        assert granted(), f'Android did not grant {permission}'
+    print('::notice::Android grant confirmed: ' + permission, flush=True)
+
+
+def manual_route(label, action):
+    tap('Grant ' + label)
+    time.sleep(2)
+    state = adb('shell', 'dumpsys', 'activity', 'activities')
+    assert action in state and 'com.android.settings' in state, f'Missing system route: {action}'
+    print('::notice::Opened ' + action + ' (no special access granted)', flush=True)
+    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    time.sleep(1)
+
+
+def permissions(api):
+    runtime_grant('Microphone', 'RECORD_AUDIO')
+    if api >= 33:
+        runtime_grant('Notifications', 'POST_NOTIFICATIONS')
+    manual_route('Notification access', 'NOTIFICATION_LISTENER_DETAIL_SETTINGS')
+    manual_route('Accessibility', 'ACCESSIBILITY_SETTINGS')
+    manual_route('Display over other apps', 'MANAGE_OVERLAY_PERMISSION')
+    runtime_grant('Contacts', 'READ_CONTACTS')
+    runtime_grant('Phone state', 'READ_PHONE_STATE')
+    runtime_grant('Place calls', 'CALL_PHONE')
+    runtime_grant('Music library', 'READ_MEDIA_AUDIO' if api >= 33 else 'READ_EXTERNAL_STORAGE')
+    runtime_grant('Camera', 'CAMERA')
+    runtime_grant('Answer calls', 'ANSWER_PHONE_CALLS')
+    manual_route('Battery optimization', 'REQUEST_IGNORE_BATTERY_OPTIMIZATIONS')
+
+
+def seed_music():
+    import math
+    import wave
+    with wave.open('VigilTone.wav', 'wb') as tone:
+        tone.setparams((1, 1, 8000, 0, 'NONE', ''))
+        tone.writeframes(bytes(int(128 + 8 * math.sin(i * math.pi / 10)) for i in range(8000 * 60)))
+    path = '/sdcard/Music/VigilTone.wav'
+    adb('shell', 'mkdir', '-p', '/sdcard/Music')
+    adb('push', 'VigilTone.wav', path)
+    adb('shell', 'am', 'broadcast', '-a', 'android.intent.action.MEDIA_SCANNER_SCAN_FILE', '-d', 'file://' + path)
+    for _ in range(25):
+        if 'VigilTone' in adb('shell', 'content', 'query', '--uri', 'content://media/external/audio/media', '--projection', 'title'):
+            return
+        time.sleep(1)
+    raise AssertionError('MediaStore did not index test audio')
+
+
+def verify_playback():
+    tap('Music', False)
+    tap('VigilTone')
+    time.sleep(3)
+    adb('shell', 'input', 'keyevent', 'KEYCODE_HOME')
+    time.sleep(2)
+    services = adb('shell', 'dumpsys', 'activity', 'services', PACKAGE)
+    assert 'VigilPlaybackService' in services and 'isForeground=true' in services, 'Playback service not foreground'
+    audio = adb('shell', 'dumpsys', 'audio')
+    assert any(PACKAGE in line and 'gain:' in line for line in audio.splitlines()), 'Vigil lacks music audio focus'
+    adb('shell', 'am', 'start', '-W', '-n', ACTIVITY)
+    w, h = map(int, adb('shell', 'wm', 'size').split()[-1].split('x'))
+    for _ in range(3):
+        adb('shell', 'input', 'swipe', w//2, h//4, w//2, h*3//4, 400)
+    wait_for('playing')
+    print('::notice::MediaStore → selected WAV → background playback, focus and resume passed', flush=True)
+
+
 def main():
+    api = int(adb('shell', 'getprop', 'ro.build.version.sdk'))
+    full = os.getenv('DISPLAY_SPEC') == '1080x2160:420'
+    if full:
+        seed_music()
     adb('logcat', '-c')
     print(adb('shell', 'am', 'start', '-W', '-n', ACTIVITY))
     wait_for('PERMISSIONS')
+    if full:
+        permissions(api)
     adb('shell', 'input', 'tap', *wait_for('[ proceed ]', scroll=True))
     wait_for('OFFLINE')
     adb('shell', 'input', 'tap', *wait_for('Links'))
@@ -56,6 +153,8 @@ def main():
     time.sleep(2)
     print(adb('shell', 'am', 'start', '-W', '-n', ACTIVITY))
     wait_for('connectors')
+    if full:
+        verify_playback()
     logs = adb('logcat', '-d', '-s', 'flutter:E', 'AndroidRuntime:E')
     if re.search('FATAL EXCEPTION|Unhandled Exception|EXCEPTION CAUGHT|overflowed by', logs, re.I):
         raise AssertionError(logs[-4000:])
