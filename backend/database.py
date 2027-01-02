@@ -146,16 +146,7 @@ def _migrate_schema() -> None:
         if "wallet_address" in columns:
             db.execute(text(f"CREATE INDEX IF NOT EXISTS ix_users_wallet_address ON {users_table}(wallet_address)"))
 
-        existing = db.query(User).filter(User.id == 1).first()
-        if existing and not existing.password_hash and not existing.google_id and not existing.wallet_address:
-            existing.auth_method = "password"
-            from backend.config import settings as cfg
-            import bcrypt
-            existing.password_hash = bcrypt.hashpw(
-                cfg.auth_password.encode(), bcrypt.gensalt()
-            ).decode()
-            db.commit()
-
+        # Schema startup must not assign a shared password to the first identity.
         db.commit()
     except Exception:
         db.rollback()
