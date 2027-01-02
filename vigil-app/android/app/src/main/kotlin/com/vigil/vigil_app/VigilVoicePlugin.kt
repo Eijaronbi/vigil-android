@@ -137,7 +137,12 @@ class VigilVoicePlugin :
                         result.success(false)
                         return
                     }
-                    VigilForegroundService.startListening(ctx)
+                    try {
+                        VigilForegroundService.startListening(ctx)
+                    } catch (_: RuntimeException) {
+                        result.success(false)
+                        return
+                    }
                 } else {
                     VigilForegroundService.stopListening(ctx)
                 }
@@ -347,7 +352,7 @@ class VigilVoicePlugin :
                 val bm = context?.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
                 result.success(bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY))
             }
-            "a11y_read" -> result.success(VigilAccessibilityService.lastScreenText)
+            "a11y_read" -> result.success(VigilAccessibilityService.readScreen())
             "check_setting" -> {
                 val ctx = context
                 if (ctx == null) {
@@ -484,6 +489,9 @@ class VigilVoicePlugin :
                 }
                 result.success(VigilAccessibilityService.openApp(label))
             }
+            "facebook_navigate" -> result.success(
+                VigilAccessibilityService.navigateFacebook(call.argument<String>("action").orEmpty())
+            )
             "agent_tap" -> {
                 val query = call.argument<String>("query")
                 if (query.isNullOrEmpty()) {
@@ -535,8 +543,7 @@ class VigilVoicePlugin :
                     return
                 }
                 if (VigilOverlayService.canDraw(ctx)) {
-                    VigilOverlayService.start(ctx)
-                    result.success(true)
+                    result.success(VigilOverlayService.start(ctx))
                 } else {
                     result.error("permission", "draw-over-apps permission not granted", null)
                 }
@@ -627,6 +634,7 @@ class VigilVoicePlugin :
     }
 
     override fun onDetachedFromEngine(@NonNull binding: FlutterPlugin.FlutterPluginBinding) {
+        VigilForegroundService.stopListening(binding.applicationContext)
         VigilForegroundService.listener = null
         eventSink = null
         VigilNotificationListenerService.listener = null

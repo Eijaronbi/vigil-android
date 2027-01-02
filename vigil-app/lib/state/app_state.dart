@@ -15,6 +15,7 @@ import '../services/native_event_bus.dart';
 import '../services/notification_speak_service.dart';
 import '../services/permission_state_service.dart';
 import '../services/tts_service.dart';
+import '../services/wake_policy.dart';
 import 'settings_store.dart';
 
 class AppState extends ChangeNotifier {
@@ -58,6 +59,32 @@ class AppState extends ChangeNotifier {
   List<AgentSession> agentSessions = [];
   bool interactiveMode = false;
   bool offlineMode = false;
+  String wakePhrase = 'VIGIL';
+  bool _routingWake = false;
+
+  void setWakePhrase(String phrase) {
+    wakePhrase = phrase.trim();
+    unawaited(_settings?.setWakePhrase(wakePhrase));
+  }
+
+  Future<void> _routeWake(String text, bool locked) async {
+    if (_routingWake || !isAuthenticated) return;
+    final command = WakePolicy.command(text, wakePhrase, locked: locked);
+    if (command == null) return;
+    _routingWake = true;
+    try {
+      // Never forward locked speech to the planner or a pending confirmation.
+      final reply = locked
+          ? (await _commands?.run(command, allowLlm: false))?.spoken
+          : await handleVoiceCommand(command);
+      if (reply != null && reply.isNotEmpty && (_tts == null || locked)) {
+        await _speak?.speakMostRecent(reply);
+      }
+    } finally {
+      _routingWake = false;
+    }
+  }
+
   bool overlayActive = false;
   Timer? _serverWatch;
   String? _baseUrl;
@@ -147,6 +174,7 @@ class AppState extends ChangeNotifier {
   Future<void> init({AuthService? auth, SettingsStore? settings}) async {
     if (auth != null) _auth = auth;
     if (settings != null) _settings = settings;
+    wakePhrase = _settings?.wakePhrase ?? 'VIGIL';
     _liveEnabled = _settings?.isLivePreference ?? true;
     interactiveMode = _settings?.isInteractiveMode ?? false;
     if (interactiveMode) {
@@ -189,6 +217,7 @@ class AppState extends ChangeNotifier {
     await loadAgentServers();
     unawaited(permissions.refresh());
     unawaited(loadNotifications());
+    _overlayWanted = _settings?.overlayEnabled ?? false;
     unawaited(ensureOverlay());
     _subscribeLive();
     _wireNative();
@@ -217,7 +246,7 @@ class AppState extends ChangeNotifier {
       if (e.args['partial'] == true) return;
       final text = e.args['text']?.toString() ?? '';
       if (text.isEmpty) return;
-      unawaited(handleVoiceCommand(text));
+      unawaited(_routeWake(text, e.args['locked'] != false));
     });
     _bargeSub = NativeEventBus.instance.forMethod('barge_in').listen((_) {
       bargeIn.handleNativeInterrupt();
@@ -365,6 +394,7 @@ class AppState extends ChangeNotifier {
           notifyListeners();
           return result.spoken;
         }
+        loop.cancel(); // An unrelated utterance invalidates the old approval.
       }
       if (loop.awaitingAnswer) {
         final result = await loop.handle(transcript);
@@ -390,7 +420,7 @@ class AppState extends ChangeNotifier {
     if (lower.contains('logout') || lower.contains('sign out')) {
       logout();
       confirmation = 'Logged out.';
-    } else if (lower.contains('mute')) {
+    } else if (RegExp(r'\bmute\b').hasMatch(lower)) {
       await setLiveEnabled(false);
       confirmation = 'Live updates muted.';
     } else if (lower.contains('resume') ||
@@ -569,6 +599,7 @@ class AppState extends ChangeNotifier {
     if (value) {
       await capabilities.agentStart();
     } else {
+      _agentLoop?.cancel();
       await capabilities.agentStop();
     }
     await _settings?.setInteractiveMode(value);
@@ -694,8 +725,20 @@ class AppState extends ChangeNotifier {
 
   /// Draws the always-on overlay above other apps when the user allowed
   /// display-over-other-apps. Safe to call on every resume.
+  bool _overlayWanted = false;
+
+  Future<bool> setOverlayEnabled(bool enabled) async {
+    _overlayWanted = enabled;
+    await _settings?.setOverlayEnabled(enabled);
+    if (enabled) return ensureOverlay();
+    await capabilities.overlayStop();
+    overlayActive = false;
+    notifyListeners();
+    return false;
+  }
+
   Future<bool> ensureOverlay() async {
-    if (!await capabilities.overlayCanDraw()) return false;
+    if (!_overlayWanted || !await capabilities.overlayCanDraw()) return false;
     final ok = await capabilities.overlayStart();
     if (ok != overlayActive) {
       overlayActive = ok;
@@ -816,6 +859,13 @@ class AppState extends ChangeNotifier {
   }
 
   void logout() {
+    _serverWatch?.cancel();
+    _serverWatch = null;
+    offlineMode = false;
+    _agentLoop?.cancel();
+    interactiveMode = false;
+    unawaited(capabilities.agentStop());
+    unawaited(_settings?.setInteractiveMode(false));
     _auth?.logout();
     _liveSub?.cancel();
     _liveSub = null;
@@ -840,6 +890,8 @@ class AppState extends ChangeNotifier {
   @override
   void dispose() {
     _serverWatch?.cancel();
+    _agentLoop?.cancel();
+    unawaited(capabilities.agentStop());
     permissions.dispose();
     capabilities.dispose();
     _callSub?.cancel();

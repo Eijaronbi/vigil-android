@@ -32,6 +32,18 @@ class VigilForegroundService : Service(), RecognitionListener {
     private var wakeLock: PowerManager.WakeLock? = null
     private val mainHandler = Handler(Looper.getMainLooper())
 
+    private val retry = Runnable { startRecognizer() }
+    private val watchdog = Runnable { scheduleRetry() }
+
+    private fun scheduleRetry() {
+        mainHandler.removeCallbacks(watchdog)
+        mainHandler.removeCallbacks(retry)
+        val previous = recognizer
+        recognizer = null
+        runCatching { previous?.destroy() }
+        if (active) mainHandler.postDelayed(retry, RECOGNIZER_RETRY_MS)
+    }
+
     private val keepAwake = object : Runnable {
         override fun run() {
             acquireWakeLock()
@@ -47,8 +59,7 @@ class VigilForegroundService : Service(), RecognitionListener {
             startForeground(
                 NOTIFICATION_ID,
                 notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
             )
         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(
@@ -62,23 +73,18 @@ class VigilForegroundService : Service(), RecognitionListener {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        // The overlay pill drives listening without the app being opened.
-        if (intent != null && intent.hasExtra(EXTRA_START_LISTENING)) {
-            val wantListening = intent.getBooleanExtra(EXTRA_START_LISTENING, false)
-            if (wantListening) beginListening() else endListening()
+        if (intent == null || intent.action == ACTION_STOP) {
+            endListening()
+            stopSelf()
+            return START_NOT_STICKY
         }
-
-        // Keep the always-on overlay in step with the recogniser.
-        if (VigilOverlayService.canDraw(this)) {
-            VigilOverlayService.start(this)
-        }
-        val text = intent?.getStringExtra("text") ?: "Vigil is listening"
+        val text = intent.getStringExtra("text") ?: "Vigil is listening"
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
         manager?.notify(NOTIFICATION_ID, buildNotification(text))
-        if (intent?.getBooleanExtra("listen", false) == true) {
+        if (intent.getBooleanExtra("listen", false)) {
             beginListening()
         }
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
     override fun onDestroy() {
@@ -101,14 +107,19 @@ class VigilForegroundService : Service(), RecognitionListener {
     }
 
     private fun startRecognizer() {
-        if (!active) return
+        if (!active || recognizer != null) return
+        if (listener == null || !SpeechRecognizer.isRecognitionAvailable(this)) {
+            endListening()
+            stopSelf()
+            return
+        }
         val created = try {
             SpeechRecognizer.createSpeechRecognizer(applicationContext)
         } catch (_: Exception) {
             null
         }
         if (created == null) {
-            mainHandler.postDelayed({ startRecognizer() }, RECOGNIZER_RETRY_MS)
+            scheduleRetry()
             return
         }
         created.setRecognitionListener(this)
@@ -120,9 +131,10 @@ class VigilForegroundService : Service(), RecognitionListener {
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
         }
         try {
+            mainHandler.postDelayed(watchdog, 45000L)
             created.startListening(intent)
         } catch (_: IllegalStateException) {
-            mainHandler.postDelayed({ startRecognizer() }, RECOGNIZER_RETRY_MS)
+            scheduleRetry()
         } catch (e: SecurityException) {
             listener?.invoke(
                 "wake_error",
@@ -135,6 +147,8 @@ class VigilForegroundService : Service(), RecognitionListener {
     private fun endListening() {
         active = false
         mainHandler.removeCallbacks(keepAwake)
+        mainHandler.removeCallbacks(retry)
+        mainHandler.removeCallbacks(watchdog)
         releaseWakeLock()
         try {
             recognizer?.stopListening()
@@ -146,10 +160,10 @@ class VigilForegroundService : Service(), RecognitionListener {
     }
 
     private fun acquireWakeLock() {
-        if (wakeLock?.isHeld == true) return
+        // Renew before the previous timeout; never leave a gap between leases.
         try {
             val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
-            val lock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, WAKE_LOCK_TAG)
+            val lock = wakeLock ?: pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, WAKE_LOCK_TAG)
             lock.setReferenceCounted(false)
             lock.acquire(WAKE_LOCK_TIMEOUT_MS)
             wakeLock = lock
@@ -166,6 +180,7 @@ class VigilForegroundService : Service(), RecognitionListener {
     }
 
     private fun notifyState() {
+        VigilOverlayService.listeningChanged(active)
         listener?.invoke("listening_state", mapOf("listening" to active))
     }
 
@@ -183,19 +198,24 @@ class VigilForegroundService : Service(), RecognitionListener {
 
     override fun onError(error: Int) {
         listener?.invoke("wake_error", mapOf("code" to error))
-        if (active) {
-            mainHandler.postDelayed({ startRecognizer() }, RECOGNIZER_RETRY_MS)
+        if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
+            endListening()
+            stopSelf()
+        } else if (active) {
+            scheduleRetry()
         }
     }
 
     override fun onResults(results: Bundle?) {
+        if (!active) return
+        val locked = getSystemService(android.app.KeyguardManager::class.java)?.isDeviceLocked != false
         bestTranscript(results)?.let { text ->
             if (text.isNotEmpty()) {
-                listener?.invoke("wake_result", mapOf("text" to text, "partial" to false))
+                listener?.invoke("wake_result", mapOf("text" to text, "partial" to false, "locked" to locked))
             }
         }
         if (active) {
-            mainHandler.postDelayed({ startRecognizer() }, RECOGNIZER_RETRY_MS)
+            scheduleRetry()
         }
     }
 
@@ -238,7 +258,11 @@ class VigilForegroundService : Service(), RecognitionListener {
         } else {
             Notification.Builder(this)
         }
+        val stop = PendingIntent.getService(this, 1,
+            Intent(this, VigilForegroundService::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         return builder
+            .addAction(android.R.drawable.ic_media_pause, "Stop listening", stop)
             .setContentTitle("Vigil")
             .setContentText(text)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
@@ -250,8 +274,7 @@ class VigilForegroundService : Service(), RecognitionListener {
     companion object {
         const val CHANNEL_ID = "vigil_service"
         const val NOTIFICATION_ID = 4711
-        /** Start (true) or stop (false) the recogniser from the overlay pill. */
-        const val EXTRA_START_LISTENING = "start_listening"
+        private const val ACTION_STOP = "com.vigil.STOP_LISTENING"
         private const val WAKE_LOCK_TAG = "vigil:voice"
         private const val WAKE_LOCK_TIMEOUT_MS = 10 * 60 * 1000L
         private const val WAKE_LOCK_REFRESH_MS = 5 * 60 * 1000L

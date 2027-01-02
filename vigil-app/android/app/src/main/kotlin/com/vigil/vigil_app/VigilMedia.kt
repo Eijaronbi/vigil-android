@@ -3,6 +3,9 @@ package com.vigil.vigil_app
 import android.content.ContentUris
 import android.content.Context
 import android.media.AudioAttributes
+import android.media.AudioManager
+import android.media.AudioFocusRequest
+import android.content.Intent
 import android.media.MediaPlayer
 import android.media.MediaRecorder
 import android.net.Uri
@@ -75,18 +78,41 @@ object VigilMedia {
         return rows
     }
 
-    fun hasPermission(context: Context): Boolean {
-        val permission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            android.Manifest.permission.READ_MEDIA_AUDIO
-        } else {
-            android.Manifest.permission.READ_EXTERNAL_STORAGE
+    fun hasPermission(context: Context) = VigilPermissions.check(context, "media_audio")
+
+    private var musicContext: Context? = null
+    private var focus: AudioFocusRequest? = null
+
+    private fun startMusic(context: Context, current: MediaPlayer) {
+        val app = context.applicationContext
+        val manager = app.getSystemService(AudioManager::class.java)
+        val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+            .setWillPauseWhenDucked(true)
+            .setOnAudioFocusChangeListener { change ->
+                if (change < 0 && player === current) pause()
+            }.build()
+        check(manager.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+            "Audio focus unavailable. Open Vigil and try again."
         }
-        return context.checkSelfPermission(permission) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        musicContext = app
+        focus = request
+        current.start()
+        app.startForegroundService(Intent(app, VigilPlaybackService::class.java))
+    }
+
+    private fun abandonMusic() {
+        val app = musicContext ?: return
+        focus?.let { app.getSystemService(AudioManager::class.java).abandonAudioFocusRequest(it) }
+        focus = null
+        app.stopService(Intent(app, VigilPlaybackService::class.java))
     }
 
     fun play(context: Context, trackId: Long): Boolean = playResult(context, trackId)["ok"] == true
 
     fun playResult(context: Context, trackId: Long): Map<String, Any> {
+        if (!hasPermission(context)) return mapOf("ok" to false, "reason" to "Allow music access in Vigil.")
         val uri = ContentUris.withAppendedId(
             MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
             trackId,
@@ -165,6 +191,8 @@ object VigilMedia {
     }
 
     fun playTitle(context: Context, title: String): Map<String, Any> {
+        if (!hasPermission(context)) return mapOf("ok" to false, "permission" to true,
+            "reason" to "Open Music and grant music access to play a song.")
         val wanted = title.trim().lowercase()
         val all = list(context, "")
         if (all.isEmpty()) {
@@ -205,13 +233,14 @@ object VigilMedia {
         queue = rows
         index = startIndex.coerceIn(0, (rows.size - 1).coerceAtLeast(0))
         val track = queue.getOrNull(index) ?: return false
-        return play(context, track["id"] as Long)
+        return play(context, (track["id"] as Number).toLong())
     }
 
     private fun startUri(context: Context, uri: Uri?, path: String?): Boolean {
         releasePlayer()
         return try {
             val next = MediaPlayer()
+            player = next
             next.setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_MEDIA)
@@ -223,18 +252,22 @@ object VigilMedia {
             } else if (path != null) {
                 next.setDataSource(path)
             }
-            next.setOnCompletionListener {
+            next.setOnErrorListener { failed, _, _ ->
+                if (player === failed) releasePlayer()
+                true
+            }
+            next.setOnCompletionListener { completed ->
+                if (player !== completed) return@setOnCompletionListener
                 if (queue.isNotEmpty() && index >= 0 && index < queue.size - 1) {
                     index += 1
                     val track = queue.getOrNull(index)
                     if (track != null) {
-                        play(context, track["id"] as Long)
+                        play(context, (track["id"] as Number).toLong())
                     }
-                }
+                } else releasePlayer()
             }
             next.prepare()
-            next.start()
-            player = next
+            startMusic(context, next)
             lastError = ""
             true
         } catch (exc: Exception) {
@@ -248,6 +281,7 @@ object VigilMedia {
         val p = player ?: return false
         return try {
             if (p.isPlaying) p.pause()
+            abandonMusic()
             true
         } catch (_: Exception) {
             false
@@ -257,9 +291,16 @@ object VigilMedia {
     fun resume(): Boolean {
         val p = player ?: return false
         return try {
-            if (!p.isPlaying) p.start()
+            if (!p.isPlaying) {
+                val app = musicContext
+                if (app == null) p.start() else {
+                    if (!hasPermission(app)) return false
+                    startMusic(app, p)
+                }
+            }
             true
         } catch (_: Exception) {
+            releasePlayer()
             false
         }
     }
@@ -272,14 +313,14 @@ object VigilMedia {
         if (queue.isEmpty()) return false
         index = (index + 1).coerceAtMost(queue.size - 1)
         val track = queue.getOrNull(index) ?: return false
-        return play(context, track["id"] as Long)
+        return play(context, (track["id"] as Number).toLong())
     }
 
     fun previous(context: Context): Boolean {
         if (queue.isEmpty()) return false
         index = (index - 1).coerceAtLeast(0)
         val track = queue.getOrNull(index) ?: return false
-        return play(context, track["id"] as Long)
+        return play(context, (track["id"] as Number).toLong())
     }
 
     fun seek(seconds: Int): Boolean {
@@ -368,6 +409,7 @@ object VigilMedia {
         releasePlayer()
         return try {
             val next = MediaPlayer()
+            player = next
             next.setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_MEDIA)
@@ -387,6 +429,8 @@ object VigilMedia {
     }
 
     private fun releasePlayer() {
+        abandonMusic()
+        musicContext = null
         val p = player ?: return
         player = null
         try {

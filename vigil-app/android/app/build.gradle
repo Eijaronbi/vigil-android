@@ -17,7 +17,7 @@ android {
 
     defaultConfig {
         applicationId = "com.vigil.vigilapp"
-        minSdkVersion = flutter.minSdkVersion
+        minSdkVersion = Math.max(29, flutter.minSdkVersion)
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
@@ -45,7 +45,9 @@ android {
             // The release key. Android only accepts an update signed with the
             // same key, so a build signed with the debug key refuses to install
             // over a release build ("conflicts with another package").
-            signingConfig = signingConfigs.getByName("release")
+            if (System.getenv("VIGIL_UNSIGNED_CHECK") != "1") {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 }

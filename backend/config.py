@@ -36,6 +36,33 @@ class Settings(BaseSettings):
     gmi_model: str = "MiniMaxAI/MiniMax-M3"
     gmi_base_url: str = "https://api.gmi-serving.com/v1"
     # NVIDIA NIM — OpenAI-compatible, the provider that actually answers today.
+    vigil_llm_provider: str = ""
+    vigil_llm_model: str = ""
+    vigil_llm_base_url: str = ""
+
+    def preferred_llm(self) -> dict | None:
+        """Explicit NVIDIA profile. Never forward its credential to other origins."""
+        if self.vigil_llm_provider.strip().lower() != "nvidia" or not self.nvidia_api_key.strip():
+            return None
+        url = self.vigil_llm_base_url.strip().rstrip("/")
+        model = self.vigil_llm_model.strip()
+        if not model or url != "https://integrate.api.nvidia.com/v1":
+            return None
+        return {"name": "nvidia", "api_key": self.nvidia_api_key.strip(),
+                "model": model, "base_url": url}
+
+    def scoring_chain(self, *fallbacks: str) -> list[dict]:
+        providers = []
+        primary = self.preferred_llm()
+        if primary:
+            providers.append({"key": primary["api_key"], "model": primary["model"], "url": primary["base_url"]})
+        for name in fallbacks:
+            key = getattr(self, name + "_api_key")
+            if key:
+                url = "https://api.groq.com/openai/v1" if name == "groq" else getattr(self, name + "_base_url")
+                providers.append({"key": key, "model": getattr(self, name + "_model"), "url": url})
+        return providers
+
     nvidia_api_key: str = ""
     nvidia_model: str = "minimaxai/minimax-m3.1-flash"
     nvidia_base_url: str = "https://integrate.api.nvidia.com/v1"

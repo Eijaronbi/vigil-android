@@ -431,3 +431,11 @@ Variants: `screenshot`, `take a screenshot`, `OCR this screen`,
 tokens map to honest replies: `accessibility_off`, `unsupported` (pre-Android 11),
 `secure_window`, `empty_text`, `busy`, `timeout`, `capture_failed`, `ocr_failed`.
 No screen image or OCR text leaves the device on this path.
+
+### Android voice acceptance
+
+The configured wake phrase prefixes each background command. Locked phones
+allow only the exact local commands in WakePolicy, never a pending approval or
+cloud planner. Manual mic input needs no prefix. In interactive mode try
+“open Facebook and tap notifications then scroll down”. Navigation fails closed
+when the expected app, screen, or exact control is unavailable.

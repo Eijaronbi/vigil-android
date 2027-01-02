@@ -94,6 +94,10 @@ Legacy `/api/auth/*` password/token routes remain compatibility endpoints and ar
 the production `/api/v2` identity path. Authentication email and login UI remain owned
 by Clerk.
 
+Compatibility registration hashes with Argon2id; existing bcrypt credentials migrate
+on successful login. In production `/api/auth/free` returns 403 and is omitted from
+`methods_order`. Use an individual account, not the shared development operator.
+
 ### 1.6 Rate limits
 
 Headers on every response: `X-RateLimit-Limit`, `X-RateLimit-Remaining`,

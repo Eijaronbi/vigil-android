@@ -371,3 +371,12 @@ first, with its own confirmation class.
   only where the partner agrees.
 - Payments are always confirmed by the user, with the partner's own PIN/biometric.
 - Record retention and redaction follow `08-SECURITY-PRIVACY-COMPLIANCE.md`.
+
+### Release branch boundary
+
+Only reviewed local Facebook navigation can use window retrieval. Generic tree
+export, arbitrary taps, typing and sending via accessibility are unavailable;
+use approved messaging connectors. OPAY and exchange execution remain blocked.
+The Dart agent budget covers 20 attempted steps and 90 seconds, including waits
+for clarification/confirmation. Cancellation prevents the next action but cannot
+undo an external request already dispatched.

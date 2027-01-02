@@ -16,7 +16,7 @@ written against the real `alembic`/`schema.sql` code path, not a guess.
 |---|---|
 | `alembic upgrade head` | **Real.** `alembic.ini` → `backend/db/migrations`, revision `0001_initial` applies `production/schema.sql`. Postgres only. |
 | `python -m backend.scripts.init_db` | **Real.** Same schema, applied directly (no Alembic). Postgres only. |
-| `docker compose up -d postgres redis` | **No compose file exists.** Use your own Postgres/Redis or install Docker and write one. |
+| `docker compose up -d postgres redis` | The development Compose file runs the API only; supply external Postgres and Redis for production. |
 | `celery -A backend.workers.celery_app worker` | **No `backend/workers` package.** Celery is in `requirements.txt` but no worker app is wired up yet. Do not run this. |
 | `python -m backend.scripts.seed` / `check_rls` | **Do not exist.** The only script is `init_db.py`. |
 | `uvicorn backend.main:app --port 8002` | **Real.** |
@@ -290,3 +290,12 @@ Still open (honest list):
 | Startup hangs ~40 s | Telegram watcher initialises first | expected; wait for `/healthz` |
 | `Unsafe production configuration: …` | §4 gate failed | fix the named variable |
 | `/readyz` fails in production | Redis unreachable | set `REDIS_URL` |
+
+## Repository deploy path (2027-01-02; supersedes older setup details)
+
+- Linux x86-64, Python 3.12: `bash tools/setup-backend.sh` from root creates `.venv` with `backend/requirements.lock`. Use `PATH="$PWD/.venv/bin:$PATH" bash tools/ci/backend_smoke.sh` for a temporary SQLite probe or `.venv/bin/python -m uvicorn backend.main:app --host 127.0.0.1 --port 8002`. Run `.venv/bin/python -m pytest -q tests --ignore=tests/test_e2e_live.py` for offline verification. Do not reuse old virtual environments or assume processes survive.
+- Docker Compose v2 with optional env-file support: `docker compose up --build --wait` (development only). SQLite persists in `vigil-data`. `docker compose down` retains the volume. Do not expose this development configuration externally.
+- Production: prepare an x86-64 Linux Docker host, restricted deploy account, private directory such as `/srv/vigil`, TLS reverse proxy to `127.0.0.1:8002` with WebSocket support, PostgreSQL and Redis reachable from Docker. Docker access is privileged. Back up and review schema changes before merging: startup initializes the app schema. Canonical migrations are separately reviewed, not auto-applied by CI.
+- Create `backend.env` on the host in that directory (mode 600, owned by deploy user; never commit). Configure `DATABASE_URL` (`postgresql+psycopg://`), `REDIS_URL`, `CORS_ORIGINS` (specific origins), strong unique `AUTH_PASSWORD`, `JWT_SECRET_KEY` (at least 32 bytes), `SECRETS_KEK`, `DEVICE_PAIRING_INSECURE=false`, and PRD §8.11's four provider variables. Deployment forces `ENV=production`. Configure connector credentials and the Baileys sidecar separately. CI secrets do not provision the host environment.
+- Protect main and review workflow changes. Set repository secrets `BACKEND_HOST` (DNS name or IPv4), `BACKEND_SSH_USER`, `BACKEND_SSH_KEY` (dedicated SSH key), `BACKEND_PATH` (absolute, letters/digits/slashes, underscore or hyphen), `BACKEND_KNOWN_HOSTS` (verified OpenSSH host entry obtained independently). Use standard SSH port. Also set the four server profile secrets for the isolated CI probe; never use Dart defines for provider keys.
+- Push to main: preflight lists missing names; otherwise build, test and stream the commit-tagged Docker image over pinned SSH. The host replaces only a managed container. Expect a brief interruption. It restores the prior container on failed readiness, **not** database changes. Inspect `/healthz`, `/readyz` (database and Redis must be OK), logs and authenticated voice flow. If interrupted with `vigil-backend-previous` present, inspect both containers before restoring manually. Retain known-good image tags for rollback and monitor disk. Revert the release commit for a reviewed redeploy.

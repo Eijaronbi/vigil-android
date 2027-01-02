@@ -7,6 +7,7 @@ import 'package:vigil_app/api/api_client.dart';
 import 'package:vigil_app/api/mock_api_client.dart';
 import 'package:vigil_app/models/models.dart';
 import 'package:vigil_app/services/barge_in_service.dart';
+import 'package:vigil_app/services/auth_service.dart';
 import 'package:vigil_app/services/notification_speak_service.dart';
 import 'package:vigil_app/services/tts_service.dart';
 import 'package:vigil_app/state/app_state.dart';
@@ -89,15 +90,22 @@ void main() {
     state.dispose();
   });
 
-  test('wake_result routes the transcript through handleVoiceCommand', () async {
+  test('FR-VOICE-01 wake_result routes exactly one authorized final command', () async {
     final plugin = _RecordingTtsPlugin();
-    final state = AppState(MockApiClient(), tts: TTSService(plugin: plugin));
+    final auth = AuthService('https://example.invalid');
+    final state = AppState(MockApiClient(), auth: auth, tts: TTSService(plugin: plugin));
+    auth.loginOffline();
     await state.init();
-
-    await _sendNative('wake_result', {'text': 'what is the status', 'partial': false});
+    const wake = {'text': 'Vigil, what is the status', 'partial': false, 'locked': false};
+    await _sendNative('wake_result', {...wake, 'text': 'what is the status'});
+    await _sendNative('wake_result', {...wake, 'locked': true});
+    await _sendNative('wake_result', {...wake, 'partial': true});
     await Future<void>.delayed(Duration.zero);
+    expect(plugin.spoken, isEmpty);
 
-    expect(plugin.spoken.any((s) => s.contains('Vigil online')), isTrue);
+    await _sendNative('wake_result', wake);
+    await Future<void>.delayed(Duration.zero);
+    expect(plugin.spoken.single, contains('Vigil online'));
     state.dispose();
   });
 

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'permission_onboarding_screen.dart';
 import '../state/app_state.dart';
 import '../state/settings_store.dart';
 import '../theme/app_theme.dart';
@@ -27,6 +28,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _autoReply = true;
   bool _paused = false;
   bool _overlayOn = false;
+  String? _serverHint;
 
   static const _caps = <(IconData, String, String)>[
     (Icons.mic, 'Wake word', 'voice-triggered commands'),
@@ -68,22 +70,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _onOverlayChanged(bool value) async {
     if (value) {
-      final ok = await widget.state.ensureOverlay();
+      final ok = await widget.state.setOverlayEnabled(true);
       if (!mounted) return;
       setState(() => _overlayOn = ok);
       if (!ok) {
-        await widget.state.permissions.openSettings('overlay');
+        await widget.state.permissions.request('overlay');
       }
       return;
     }
-    await widget.state.capabilities.overlayStop();
-    widget.state.overlayActive = false;
+    await widget.state.setOverlayEnabled(false);
     if (mounted) setState(() => _overlayOn = false);
   }
 
   void _saveUrl(String value) {
     final trimmed = value.trim();
-    if (trimmed.isNotEmpty) widget.store?.setBaseUrl(trimmed);
+    final valid = SettingsStore.accepts(trimmed);
+    if (valid) widget.store?.setBaseUrl(trimmed);
+    setState(() => _serverHint = valid
+        ? 'Restart Vigil to use this server.'
+        : 'Enter an HTTPS server URL without credentials, query or fragment.');
   }
 
   void _onLiveChanged(bool value) {
@@ -150,12 +155,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   onChanged: widget.state.setSpeakNewMessages,
                 ),
                 TermToggle(
-                  title: 'Always-on overlay',
-                  subtitle: 'talk to Vigil from any app',
-                  value: _overlayOn,
-                  onChanged: _onOverlayChanged,
-                ),
-                TermToggle(
                   title: 'Pause all',
                   subtitle: 'stop alerts & auto-reply',
                   value: _paused,
@@ -207,6 +206,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   value: widget.state.liveEnabled,
                   onChanged: _onLiveChanged,
                 ),
+                if (_serverHint != null) Text(_serverHint!),
+                TermToggle(
+                  title: 'Always-on overlay',
+                  subtitle: 'talk to Vigil from any app',
+                  value: _overlayOn,
+                  onChanged: _onOverlayChanged,
+                ),
                 const Divider(color: AppTheme.border),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -237,6 +243,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
               children: [
                 for (final (icon, name, sub) in _caps)
                   _CapRow(icon: icon, name: name, sub: sub),
+                TermButton(
+                  label: '[ permissions ]', variant: 'ghost',
+                  onPressed: () async {
+                    await Navigator.of(context).push<void>(MaterialPageRoute(
+                      builder: (page) => PermissionOnboardingScreen(
+                        onComplete: () => Navigator.of(page).pop(),
+                      ),
+                    ));
+                    if (mounted) await widget.state.permissions.refresh();
+                  },
+                ),
               ],
             ),
           ),

@@ -88,10 +88,10 @@ async def test_ask_agent_says_when_nothing_is_connected(db, user):
 
 async def test_ask_agent_runs_the_connected_server(db, user, monkeypatch):
     def _connected(_db, _user_id):
-        return {"agent_acp"}
+        return {"claude"}
 
     async def _execute(_db, _user_id, connector_id, operation, params=None):
-        assert connector_id == "agent_acp"
+        assert connector_id == "claude"
         if operation == "agent.sessions":
             return [{"id": "session-1"}]
         if operation == "agent.prompt":
@@ -134,7 +134,7 @@ async def test_run_workflow_picks_the_matching_workflow(db, user, monkeypatch):
     answer = await run_workflow(db, user, "nightly report")
 
     assert "Nightly report" in answer
-    assert calls and calls[0]["operation"] == "workflows.trigger"
+    assert "approval" in answer and not calls
 
 
 async def test_run_workflow_asks_which_one_when_ambiguous(db, user, monkeypatch):
@@ -204,3 +204,17 @@ async def test_tool_steps_are_skipped_without_a_user(db):
     }
 
     assert await _run_tools(parsed, payload, None, None) is None
+
+
+async def test_slack_rejects_failed_auth_before_polling(monkeypatch):
+    from backend.watchers.slack_watcher import SlackWatcher
+
+    async def probe(path, params):
+        assert path == 'auth.test'
+        return {}
+
+    watcher = SlackWatcher('fixture')
+    monkeypatch.setattr(watcher, '_api', probe)
+    with pytest.raises(ValueError, match='authentication failed'):
+        await watcher.start()
+    assert not watcher._running and watcher._task is None

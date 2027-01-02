@@ -31,7 +31,16 @@ class AuthService {
   Future<bool> restoreSession() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final saved = prefs.getString(_tokenKey);
+      final encoded = prefs.getString(_tokenKey);
+      if (encoded == null) return false;
+      // Legacy bare tokens have no trustworthy server binding. Require login.
+      if (!encoded.startsWith('{')) {
+        await prefs.remove(_tokenKey);
+        return false;
+      }
+      final session = jsonDecode(encoded) as Map<String, dynamic>;
+      if (session['server'] != _base) return false;
+      final saved = session['token'] as String?;
       if (saved == null || saved.isEmpty || saved.startsWith('offline-')) {
         return false;
       }
@@ -91,14 +100,15 @@ class AuthService {
   Map<String, dynamic>? identity;
 
   Future<void> refreshIdentity() async {
-    if (_token == null) return;
+    final sessionToken = _token;
+    if (sessionToken == null) return;
     try {
       final res = await _client
           .get(_u('/api/auth/me'), headers: authHeaders)
           .timeout(const Duration(seconds: 8));
       if (res.statusCode != 200) return;
       final body = jsonDecode(res.body);
-      if (body is Map) identity = body.cast<String, dynamic>();
+      if (_token == sessionToken && body is Map) identity = body.cast<String, dynamic>();
     } catch (_) {}
   }
 
@@ -117,7 +127,7 @@ class AuthService {
     final data = jsonDecode(res.body) as Map<String, dynamic>;
     _token = data['token'] as String?;
     if (_token == null) throw AuthException('No token returned');
-    unawaited(_saveToken(_token!));
+    await _saveToken(_token!);
     final user = data['user'];
     if (user is Map) identity = user.cast<String, dynamic>();
     unawaited(refreshIdentity());
@@ -126,12 +136,13 @@ class AuthService {
   Future<void> _saveToken(String token) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_tokenKey, token);
+      await prefs.setString(_tokenKey, jsonEncode({'server': _base, 'token': token}));
     } catch (_) {}
   }
 
   Future<void> logout() async {
     _token = null;
+    identity = null;
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_tokenKey);

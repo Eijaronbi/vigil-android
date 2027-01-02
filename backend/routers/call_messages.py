@@ -103,15 +103,7 @@ async def summarize_call(
     if not rec.text.strip():
         raise HTTPException(status_code=400, detail="No transcript to summarize")
 
-    providers = []
-    if settings.gmi_api_key:
-        providers.append({
-            "key": settings.gmi_api_key, "model": settings.gmi_model, "url": settings.gmi_base_url,
-        })
-    if settings.groq_api_key:
-        providers.append({
-            "key": settings.groq_api_key, "model": settings.groq_model, "url": "https://api.groq.com/openai/v1",
-        })
+    providers = settings.scoring_chain("gmi", "groq")
     if not providers:
         rec.summary = rec.text[:500]
         db.commit()
@@ -119,7 +111,8 @@ async def summarize_call(
 
     scorer = LLMScorer(providers[0]["key"], providers[0]["model"], providers[0]["url"])
     try:
-        result = await scorer._score_once(
+        result = await scorer.score(
+            providers=providers,
             text=(
                 f"Voice-mail transcript from {rec.caller}:\n{rec.text}\n\n"
                 "Summarize this in 2-3 plain sentences: who called, what they wanted, "
@@ -158,21 +151,14 @@ async def summarize_all(
     transcripts = "\n".join(
         f"- {r.caller}: {r.text[:500]}" for r in reversed(rows)
     )
-    providers = []
-    if settings.gmi_api_key:
-        providers.append({
-            "key": settings.gmi_api_key, "model": settings.gmi_model, "url": settings.gmi_base_url,
-        })
-    if settings.groq_api_key:
-        providers.append({
-            "key": settings.groq_api_key, "model": settings.groq_model, "url": "https://api.groq.com/openai/v1",
-        })
+    providers = settings.scoring_chain("gmi", "groq")
     if not providers:
         return {"summary": transcripts[:1000]}
 
     scorer = LLMScorer(providers[0]["key"], providers[0]["model"], providers[0]["url"])
     try:
-        result = await scorer._score_once(
+        result = await scorer.score(
+            providers=providers,
             text=(
                 f"Here are recent voice-mail call messages:\n{transcripts}\n\n"
                 "Give a concise digest: who called, the key topics, and any urgent "

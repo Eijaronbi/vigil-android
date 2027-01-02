@@ -4,7 +4,10 @@ Multi-platform message monitor with AI classification, voice alerts, and on-chai
 
 ## Current Status
 
-**Live-ready MVP.** Backend on FastAPI, 149 passing backend tests + 179 passing Flutter tests. All connector state is truthful — no mock data. See `progress.md` and `findings.md` for the full audit.
+**Not cleared for production.** See `production/CONFORMANCE.md` for current
+acceptance gaps. Older APKs under `dist/` and `production/downloads/` are not
+release candidates. In particular the tracked dist APK fails its checksum.
+Do not install or regenerate its checksum without a trusted rebuild.
 
 ### ✅ Completed
 
@@ -29,7 +32,7 @@ Multi-platform message monitor with AI classification, voice alerts, and on-chai
 | **WhatsApp Cloud API** | Needs a Meta-verified business number; `WHATSAPP_*` env vars are read but untested live |
 | **Mainnet deploy** | Memory Vault contract only on testnet. Needs real MON in deployer wallet. `python contracts/scripts/deploy.py mainnet` |
 | **Gmail OAuth** | Needs a real Google Cloud project + refresh token |
-| **Release APK** | Built 2026-10-28: `vigil-app/build/app/outputs/flutter-apk/app-release.apk` (83.5 MB, SHA256 `06F18068...9704`). Release-signed (CN=VIGIL). Not installed; needs a physical Android 11+ device. |
+| **Release APK** | Requires signing configuration and device acceptance (below). |
 
 ## VPS Deploy (backend)
 
@@ -100,15 +103,27 @@ python -m backend.main
 Run tests:
 
 ```bash
-cd backend && python -m pytest -q     # 149 tests
-cd vigil-app && flutter test          # 179 tests
+python -m pytest -q --ignore=tests/test_e2e_live.py
+node --test wa-bridge/test/*.js
+cd vigil-app && flutter pub get && dart analyze --fatal-warnings && flutter test
 ```
 
-Release signing reads `VIGIL_KEYSTORE_PATH`, `VIGIL_KEY_ALIAS`,
-`VIGIL_KEYSTORE_PASSWORD`, and `VIGIL_KEY_PASSWORD` from the environment.
-Without them Gradle warns and falls back to the debug key. The keystore and
-credentials are local-only (`.env` + `vigil-app/android/keystore/`, gitignored);
-back them up before distributing updates.
+### Android release
+
+Use JDK 17 and Flutter 3.50.1. From `vigil-app`, set up the ignored
+`android/app/key.properties` with `storeFile` (relative to android/app),
+`storePassword`, `keyAlias`, `keyPassword`. Preserve the original signing identity.
+Run `flutter build apk --release --no-pub --dart-define=VIGIL_API_BASE_URL=$VIGIL_API_BASE_URL`
+with the production HTTPS origin. Verify with `apksigner verify --verbose --print-certs`
+and compare the certificate with the trusted distribution certificate.
+
+Actions: configure the repository variable `VIGIL_API_BASE_URL` and secrets
+`KEYSTORE_BASE64`, `STORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`. Dispatch Build APK
+on reviewed code. PRs only produce debug and unsigned artifacts. Neither is a
+production release. Never use a debug key for distribution. Release requires
+Android 10+ and HTTPS; changing server requires a restart and a new sign-in.
+Existing unbound sessions require sign-in again. Shared free access is disabled
+when ENV=production. Provision an individual account before testing.
 
 ## Architecture
 

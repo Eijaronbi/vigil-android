@@ -1,5 +1,42 @@
 # Vigil — PRD conformance matrix
 
+## Release branch delta — 2027-01-02
+
+Not production accepted. The historical matrix below is an implementation
+inventory, **not** evidence of end-to-end acceptance.
+
+- AUTH: compatibility email routes now use Argon2id, successful legacy login
+  upgrades bcrypt, and shared free login is development-only. Production tenant
+  mapping, rotation across the app, and live Clerk/Postgres isolation remain open.
+- CON: per-sid lifecycle serialization in one bridge process; live QR, reconnect
+  and cross-process ownership still need evidence. MSG/AS/AUD: recheck delivery,
+  agent contracts and append-only audit against real infrastructure.
+- VOICE/CAP: independent timeouts, concurrent passive capability checks; device
+  QA still required. Verify accessibility configuration, screen-off voice,
+  lock-screen replies, permission changes, battery and latency on Android.
+- AGENT: bounded Dart plans, stale result rejection, no passive event cache and
+  initial sensitive-tree checks. These are not comprehensive secure-screen or
+  payment controls. Missing OPAY replay, confirmation ledger and audit export.
+- RAMP and business metering/billing remain open. No financial release.
+
+## Current acceptance matrix — PRD 1.1 (supersedes historical status)
+
+| ID | State | Evidence and outstanding checks |
+|---|---|---|
+| FR-LLM-01 | Profile tested | `backend/config.py`, routers, classifier, `tests/test_llm_profile.py`. CI push 53252647969 returned a nonempty live completion. Check production latency and fallback with real account quotas. |
+| FR-LLM-02 | Partial | `backend/assistant_policy.py` version 2027-01-02.1 shared by agent, intent and chat. Prompt coverage is not runtime authorization. Adversarial and live device cases remain. |
+| FR-CON-VOICE | Partial | Named routing in `command_centre.dart`, connectors screen and `backend/voice_tools.py`; live auth, execution and revoke evidence required per connector. |
+| FR-PERM | Implemented; device verification pending | `VigilPermissions.kt`, `MainActivity.kt`, `VigilPlaybackService.kt`, Music and onboarding. See `docs/ANDROID_CI.md` for API split, Settings destinations and test coverage. Verify manual toggles, revocation, actual audio and UI parity on hardware. |
+| FR-UI-VOICE / FR-LOCK | Partial | Facebook navigation subset and `VigilOverlayService.kt`; verify actual UI, OPAY barriers, microphone, wake, overlay revocation and locked privacy on device. |
+| FR-P2P | Blocked | Command centre declines unsupported transactions. Partner, confirmation ledger and settlement flow not accepted. |
+| FR-PC | Partial | Attended RustDesk launch only; no demonstrated cross-country pairing, Excel, CSV or file operations. Reverse direction tracked outside this repo. |
+| FR-CI | Partial | `build-apk.yml`, `backend.yml`, `tools/ci/`. Prior emulator failures require a clean matrix rerun. No signing or hardware acceptance inferred. |
+| FR-HOST | Partial | Dockerfile, Compose, lock, setup and main deploy workflow. Local Uvicorn and CI Compose probes passed; SSH rollback simulated, no production deployment demonstrated. |
+
+**Prompt audit.** The planner described phone actions, WhatsApp/Telegram and agent tools but did not define disconnected targets, overlay consent, locked privacy, P2P confirmation or PC boundaries. The intent system message specified JSON only; chat focused on monitoring and search and put retrieved context in a system message. The shared policy now distinguishes authorization from capability and requires fresh UI evidence. Retrieved chat context is no longer a system message. Agent summaries and auto-replies have scoped untrusted-input rules. Song matching and scoring remain narrow output contracts, not device executors.
+
+## Historical baseline
+
 Last updated: 2027-01-01 (UTC) · Build `91b1193e` (main)
 
 Artifact: `vigil-apk-91b1193e54e32ccc02d461fec91fa5c385a23a98` — GitHub Actions run

@@ -44,3 +44,10 @@ tmp/
 .tooling/
 .cache/
 **/.cache/
+
+**/android/local.properties
+*.bak.*
+/wa-bridge/auth/
+
+backend.env
+.venv/

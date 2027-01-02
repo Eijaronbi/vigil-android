@@ -76,3 +76,39 @@ def test_free_login_touches_no_external_service(monkeypatch):
     monkeypatch.setattr(httpx, "post", _boom)
     response = client.post("/api/auth/free", json={})
     assert response.status_code == 200
+
+
+def test_production_disables_shared_operator(monkeypatch):
+    from backend.config import settings
+    monkeypatch.setattr(settings, 'env', 'production')
+    config = client.get('/api/auth/config').json()
+    assert not config['free']['enabled']
+    assert 'free' not in config['methods_order']
+    assert client.post('/api/auth/free', json={}).status_code == 403
+    with TestSessionLocal() as db:
+        assert db.query(User).count() == 0
+
+
+def test_email_argon2id_and_wrong_password():
+    login = {'email': 'test@example.org', 'password': 'valid test password'}
+    response = client.post('/api/auth/register', json={**login, 'name': 'Tester'})
+    assert response.status_code == 200
+    with TestSessionLocal() as db:
+        assert db.query(User).one().password_hash.startswith('$argon2id$')
+    assert client.post('/api/auth/login', json=login).status_code == 200
+    assert client.post('/api/auth/login', json={**login, 'password': 'wrong'}).status_code == 401
+
+
+def test_legacy_bcrypt_upgrades_only_on_success():
+    import bcrypt
+    login = {'email': 'test@example.org', 'password': 'valid test password'}
+    old = bcrypt.hashpw(login['password'].encode(), bcrypt.gensalt(rounds=4)).decode()
+    with TestSessionLocal() as db:
+        db.add(User(name='Tester', email=login['email'], password_hash=old))
+        db.commit()
+    assert client.post('/api/auth/login', json={**login, 'password': 'wrong'}).status_code == 401
+    with TestSessionLocal() as db:
+        assert db.query(User).one().password_hash == old
+    assert client.post('/api/auth/login', json=login).status_code == 200
+    with TestSessionLocal() as db:
+        assert db.query(User).one().password_hash.startswith('$argon2id$')

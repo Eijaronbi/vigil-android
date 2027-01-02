@@ -5,36 +5,30 @@ import 'package:flutter/services.dart';
 class DeviceCapabilityService {
   static const _channel = MethodChannel('com.vigil/native');
 
-  bool _nativeGone = false;
-  Timer? _watchdog;
+  bool _disposed = false;
+  final _pending = <Timer, void Function()>{};
 
   Future<T?> _invoke<T>(String method, [Map<String, dynamic>? args]) async {
-    if (_nativeGone) return null;
-    final completer = Completer<T?>();
-    final watchdog = Timer(const Duration(seconds: 4), () {
-      if (!completer.isCompleted) completer.complete(null);
-    });
-    _watchdog = watchdog;
-    _channel.invokeMethod<T>(method, args).then(
-      (value) {
-        watchdog.cancel();
-        if (identical(_watchdog, watchdog)) _watchdog = null;
-        if (!completer.isCompleted) completer.complete(value);
-      },
-      onError: (Object error) {
-        watchdog.cancel();
-        if (identical(_watchdog, watchdog)) _watchdog = null;
-        if (error is MissingPluginException) _nativeGone = true;
-        if (!completer.isCompleted) completer.complete(null);
-      },
-    );
-    return completer.future;
+    if (_disposed) return null;
+    final result = Completer<T?>();
+    late final Timer timer;
+    void finish(T? value) {
+      if (result.isCompleted) return;
+      timer.cancel();
+      _pending.remove(timer);
+      result.complete(value);
+    }
+    timer = Timer(const Duration(seconds: 2), () => finish(null));
+    _pending[timer] = () => finish(null);
+    _channel.invokeMethod<T>(method, args).then(finish, onError: (Object _) => finish(null));
+    return result.future;
   }
 
-  /// Releases the watchdog so no timer outlives the screen or the app.
   void dispose() {
-    _watchdog?.cancel();
-    _watchdog = null;
+    _disposed = true;
+    for (final finish in _pending.values.toList()) {
+      finish();
+    }
   }
 
   Future<bool> checkSetting(String kind) async =>
@@ -218,6 +212,11 @@ class DeviceCapabilityService {
 
   Future<bool> agentOpenApp(String label) async =>
       await _invoke<bool>('agent_open_app', {'label': label}) ?? false;
+
+  static const facebookNavigateMethod = 'facebook_navigate';
+
+  Future<bool> navigateFacebook(String action) async =>
+      await _invoke<bool>(facebookNavigateMethod, {'action': action}) ?? false;
 
   Future<bool> agentTap(String query) async =>
       await _invoke<bool>('agent_tap', {'query': query}) ?? false;

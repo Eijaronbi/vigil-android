@@ -42,7 +42,7 @@ class CloudTts {
 
   Map<String, String> _resolveHeaders() {
     final h = <String, String>{'Content-Type': 'application/json'};
-    if (_headers != null) h.addAll(_headers!());
+    if (_headers != null) h.addAll(_headers());
     return h;
   }
 

@@ -1,0 +1,41 @@
+name: Deploy backend
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: backend-production
+  cancel-in-progress: false
+jobs:
+  configuration:
+    runs-on: ubuntu-latest
+    outputs:
+      ready: ${{ steps.config.outputs.ready }}
+    steps:
+      - uses: actions/checkout@v5
+        with: {persist-credentials: false}
+      - id: config
+        env: &host
+          BACKEND_HOST: ${{ secrets.BACKEND_HOST }}
+          BACKEND_SSH_USER: ${{ secrets.BACKEND_SSH_USER }}
+          BACKEND_SSH_KEY: ${{ secrets.BACKEND_SSH_KEY }}
+          BACKEND_PATH: ${{ secrets.BACKEND_PATH }}
+          BACKEND_KNOWN_HOSTS: ${{ secrets.BACKEND_KNOWN_HOSTS }}
+        run: bash tools/ci/check_secrets.sh BACKEND_HOST BACKEND_SSH_USER BACKEND_SSH_KEY BACKEND_PATH BACKEND_KNOWN_HOSTS
+  deploy:
+    needs: configuration
+    if: needs.configuration.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        with: {persist-credentials: false}
+      - name: Build and test the exact deployment image
+        run: |
+          image="vigil-backend:$GITHUB_SHA"
+          docker build -t "$image" .
+          docker run --rm -v "$PWD/tests:/app/tests:ro" -v "$PWD/pytest.ini:/app/pytest.ini:ro" "$image" python -m pytest -p no:cacheprovider -q tests/test_{llm_profile,voice_turn,voice_tools}.py
+      - name: Transfer image and activate over verified SSH
+        env: *host
+        run: bash tools/ci/send_backend.sh

@@ -13,13 +13,13 @@ from backend.jina_service import fetch_url, search_web
 
 log = logging.getLogger("vigil.voice_tools")
 
-AGENT_CONNECTOR_IDS = ("agent_opencode", "agent_acp", "agent_openai")
+AGENT_CONNECTOR_IDS = ("agent_opencode", "agent_acp", "agent_openai", "claude", "codex")
 
 TOOL_ALIASES = {
-    "claude": "agent_acp",
-    "claude code": "agent_acp",
-    "claude_code": "agent_acp",
-    "codex": "agent_acp",
+    "claude": "claude",
+    "claude code": "claude",
+    "claude_code": "claude",
+    "codex": "codex",
     "acp": "agent_acp",
     "chatgpt": "agent_openai",
     "openai": "agent_openai",
@@ -188,36 +188,16 @@ async def run_workflow(db, user, task: str) -> str:
         return "There are no workflows in n8n yet."
 
     needle = _clip(task, 200).strip().lower()
-    chosen = None
-    for item in items:
-        if not isinstance(item, dict):
-            continue
-        name = str(item.get("name") or "")
-        if needle and needle in name.lower():
-            chosen = item
-            break
-    if chosen is None and len(items) == 1:
-        chosen = items[0]
+    matches = [item for item in items if isinstance(item, dict) and needle
+               and needle == str(item.get("name") or "").strip().lower()]
+    chosen = matches[0] if len(matches) == 1 else None
     if chosen is None:
         names = ", ".join(
             str(i.get("name") or "") for i in items[:8] if isinstance(i, dict)
         )
         return f"Which workflow do you mean? I can see: {names}."
 
-    workflow_id = str(chosen.get("id") or "")
-    name = str(chosen.get("name") or workflow_id)
-    try:
-        await _execute(
-            db,
-            user.id,
-            "n8n",
-            "workflows.trigger",
-            {"payload": {"source": "vigil_voice", "request": task}},
-        )
-    except Exception as exc:  # noqa: BLE001
-        log.warning("voice tool workflow trigger failed: %s", exc)
-        return f"I could not trigger {name}."
-    return f"Started {name} in n8n."
+    return f"Found {chosen['name']}. A verified webhook and approval are required. Nothing was started."
 
 
 async def run_tool(db, user, tool: str, args: dict) -> str:

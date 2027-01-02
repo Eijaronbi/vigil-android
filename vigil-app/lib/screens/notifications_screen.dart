@@ -187,7 +187,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                       variant: 'primary',
                       small: true,
                       onPressed: () =>
-                          widget.state.permissions.openSettings(
+                          widget.state.permissions.request(
                               'notification_access'),
                     ),
                 ]),

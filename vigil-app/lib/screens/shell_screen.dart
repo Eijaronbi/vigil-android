@@ -72,7 +72,12 @@ class _ShellScreenState extends State<ShellScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _startFree();
+    if (widget.state.isAuthenticated) {
+      _loggedIn = true;
+      _booting = false;
+    } else {
+      _startFree();
+    }
   }
 
   @override
@@ -84,6 +89,7 @@ class _ShellScreenState extends State<ShellScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      unawaited(widget.state.permissions.refresh());
       unawaited(widget.state.ensureOverlay());
     }
   }
@@ -113,6 +119,39 @@ class _ShellScreenState extends State<ShellScreen>
     }
   }
 
+  Future<void> _signIn() async {
+    var email = '';
+    var password = '';
+    final submit = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Sign in'),
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(keyboardType: TextInputType.emailAddress,
+              decoration: const InputDecoration(labelText: 'Email'),
+              onChanged: (value) => email = value.trim()),
+          TextField(obscureText: true, autocorrect: false, enableSuggestions: false,
+              decoration: const InputDecoration(labelText: 'Password'),
+              onChanged: (value) => password = value),
+        ])),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('Sign in')),
+        ],
+      ),
+    );
+    if (!mounted || submit != true || widget.state.auth == null) return;
+    setState(() => _booting = true);
+    try {
+      await widget.state.login(email, password);
+      if (mounted) setState(() => _loggedIn = true);
+    } catch (_) {
+      if (mounted) setState(() => _freeError = 'Sign-in failed. Check your account and server.');
+    } finally {
+      if (mounted) setState(() => _booting = false);
+    }
+  }
+
   /// The operator space opens with the admin password.
   Future<void> _askAdminPassword(String password) async {
     await widget.state.loginAdmin(password);
@@ -136,11 +175,15 @@ class _ShellScreenState extends State<ShellScreen>
         booting: _booting,
         error: _freeError,
         onStart: _startFree,
+        onSignIn: _signIn,
       );
     }
     if (!_permissionsDone) {
       return PermissionOnboardingScreen(
-          onComplete: () => setState(() => _permissionsDone = true));
+          onComplete: () {
+            unawaited(widget.state.permissions.refresh());
+            setState(() => _permissionsDone = true);
+          });
     }
     return Scaffold(
       backgroundColor: AppTheme.bg,
@@ -173,11 +216,13 @@ class _FreeGate extends StatelessWidget {
     required this.booting,
     required this.error,
     required this.onStart,
+    required this.onSignIn,
   });
 
   final bool booting;
   final String? error;
   final Future<void> Function() onStart;
+  final Future<void> Function() onSignIn;
 
   @override
   Widget build(BuildContext context) {
@@ -205,11 +250,10 @@ class _FreeGate extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 10),
-              Text('FREE ACCESS', style: mono.copyWith(color: AppTheme.accent)),
+              Text(error == null ? 'FREE ACCESS' : 'SERVER ACCESS', style: mono.copyWith(color: AppTheme.accent)),
               const SizedBox(height: 14),
               Text(
-                'No account needed. Vigil runs on this device and asks nothing '
-                'of any sign-in service.',
+                'Free access is for local use. Production servers require an account.',
                 textAlign: TextAlign.center,
                 style: mono,
               ),
@@ -227,6 +271,7 @@ class _FreeGate extends StatelessWidget {
                 ),
               ),
               if (error != null) ...[
+                TextButton(onPressed: booting ? null : onSignIn, child: const Text('Sign in with email')),
                 const SizedBox(height: 16),
                 Text(
                   error!,
@@ -237,7 +282,7 @@ class _FreeGate extends StatelessWidget {
               ],
               const SizedBox(height: 22),
               Text(
-                'Vigil is free and needs no account. The operator space is in '
+                'Local mode needs no account. The operator space is in '
                 'the settings.',
                 textAlign: TextAlign.center,
                 style: mono.copyWith(color: AppTheme.dim, fontSize: 11),

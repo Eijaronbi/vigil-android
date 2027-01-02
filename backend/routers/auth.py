@@ -12,9 +12,11 @@ from fastapi import APIRouter, Depends, HTTPException, Header, Request
 from google.oauth2 import id_token as google_id_token
 from google.auth.transport import requests as google_requests
 from pydantic import BaseModel, EmailStr
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from backend.config import settings
+from backend.auth.passwords import build_hasher, verify_password
 from backend.auth.clerk import get_clerk_verifier
 from backend.core.errors import AppError
 from backend.database import get_db
@@ -104,6 +106,8 @@ def get_current_user(
     user = db.query(User).filter(User.id == token_data["user_id"]).first()
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
+    if settings.env.lower() == "production" and user.auth_method == "free":
+        raise HTTPException(status_code=403, detail="Shared operator disabled")
     apply_request_identity(db, token_data)
     return user
 
@@ -317,19 +321,24 @@ def register(request: Request, body: RegisterRequest, db: Session = Depends(get_
     if len(body.password) < PASSWORD_MIN or len(body.password) > PASSWORD_MAX:
         raise HTTPException(status_code=400, detail="Password must be 8-128 characters")
 
-    result = _unified_login(
-        db,
-        name=body.name,
-        email=body.email,
-        auth_method="email",
-        email_verified=False,
-    )
+    # Create the identity and its hash atomically. A concurrent registration
+    # must not replace the password of the winner.
+    user = User(name=body.name, email=body.email, auth_method="email",
+                email_verified=False, password_hash=_password_hasher().hash(body.password))
+    db.add(user)
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Email already registered") from exc
+    db.refresh(user)
+    return {"token": _make_jwt(user.id), "user": _user_to_dict(user)}
 
-    user = db.query(User).filter(User.email == body.email).first()
-    user.password_hash = bcrypt.hashpw(body.password.encode(), bcrypt.gensalt()).decode()
-    db.commit()
-    result["user"] = _user_to_dict(user)
-    return result
+
+def _password_hasher():
+    return build_hasher(time_cost=settings.argon2_time_cost,
+                        memory_cost=settings.argon2_memory_cost,
+                        parallelism=settings.argon2_parallelism)
 
 
 @router.post("/login", response_model=AuthResponse)
@@ -343,10 +352,28 @@ def login(request: Request, body: LoginRequest, db: Session = Depends(get_db)):
         record_auth_failure(client)
         raise HTTPException(status_code=401, detail="Invalid email or password")
 
-    if not bcrypt.checkpw(body.password.encode(), user.password_hash.encode()):
+    legacy = user.password_hash.startswith(("$2a$", "$2b$", "$2y$"))
+    if legacy:
+        try:
+            supplied = body.password.encode()
+            valid = len(supplied) <= 72 and bcrypt.checkpw(supplied, user.password_hash.encode())
+        except ValueError:
+            valid = False
+    else:
+        valid = verify_password(body.password, user.password_hash).ok
+    if not valid:
         record_auth_failure(client)
         raise HTTPException(status_code=401, detail="Invalid email or password")
 
+    if legacy:
+        old = user.password_hash
+        updated = db.query(User).filter(User.id == user.id, User.password_hash == old).update(
+            {User.password_hash: _password_hasher().hash(body.password)}
+        )
+        if not updated:
+            db.rollback()
+            raise HTTPException(status_code=401, detail="Please log in again")
+        db.commit()
     reset_auth_rate_limit(client)
     return _unified_login(
         db,
@@ -573,6 +600,8 @@ class FreeLoginRequest(BaseModel):
 
 @router.post("/free", response_model=AuthResponse)
 def free_login(request: Request, db: Session = Depends(get_db)):
+    if settings.env.lower() == "production":
+        raise HTTPException(status_code=403, detail="Shared operator disabled. Sign in with an account.")
     _guard_sign_in_budget(request, "/api/auth/free")
     user = (
         db.query(User)
@@ -831,7 +860,7 @@ def admin_login(request: Request, body: dict, db: Session = Depends(get_db)):
 def auth_config():
     return {
         "google_oauth_client_id": settings.google_oauth_client_id,
-        "free": {"enabled": True},
+        "free": {"enabled": settings.env.lower() != "production"},
         "google": {
             "client_id": settings.google_oauth_client_id,
             "enabled": bool(settings.google_oauth_client_id),
@@ -843,7 +872,7 @@ def auth_config():
         "wallet": {"enabled": True},
         "admin": {"enabled": bool(_admin_passwords())},
         "email_password": {"enabled": True},
-        "methods_order": AUTH_METHOD_ORDER,
+        "methods_order": [m for m in AUTH_METHOD_ORDER if m != "free" or settings.env.lower() != "production"],
     }
 
 

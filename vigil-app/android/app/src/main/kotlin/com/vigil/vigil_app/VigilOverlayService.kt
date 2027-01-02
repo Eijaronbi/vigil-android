@@ -59,15 +59,25 @@ class VigilOverlayService : Service() {
                 Settings.canDrawOverlays(context)
             } else true
 
-        fun start(context: Context) {
-            deliver(context, Intent(context, VigilOverlayService::class.java).setAction(ACTION_START))
+        private var visible: VigilOverlayService? = null
+
+        fun listeningChanged(active: Boolean) {
+            visible?.apply {
+                listening = active
+                statusText?.text = if (active) "Listening…" else "Vigil ready"
+                renderListening()
+            }
         }
 
+        fun start(context: Context): Boolean = canDraw(context) &&
+            deliver(context, Intent(context, VigilOverlayService::class.java).setAction(ACTION_START))
+
         fun stop(context: Context) {
-            deliver(context, Intent(context, VigilOverlayService::class.java).setAction(ACTION_STOP))
+            context.stopService(Intent(context, VigilOverlayService::class.java))
         }
 
         fun postStatus(context: Context, listening: Boolean, status: String, multiplier: Int) {
+            if (visible == null) return
             val intent = Intent(context, VigilOverlayService::class.java)
                 .setAction(ACTION_STATUS)
                 .putExtra(EXTRA_LISTENING, listening)
@@ -76,14 +86,16 @@ class VigilOverlayService : Service() {
             deliver(context, intent)
         }
 
-        private fun deliver(context: Context, intent: Intent) {
-            try {
+        private fun deliver(context: Context, intent: Intent): Boolean {
+            return try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     context.startForegroundService(intent)
                 } else {
                     context.startService(intent)
                 }
+                true
             } catch (_: Exception) {
+                false
             }
         }
 
@@ -99,11 +111,14 @@ class VigilOverlayService : Service() {
         createChannel()
         ensureForeground()
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
-        buildOverlay()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         ensureForeground()
+        if (!canDraw(this) || (intent?.action == ACTION_STATUS && overlayView == null)) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         when (intent?.action) {
             ACTION_STOP -> {
                 removeOverlay()
@@ -123,6 +138,7 @@ class VigilOverlayService : Service() {
     }
 
     override fun onDestroy() {
+        visible = null
         removeOverlay()
         super.onDestroy()
     }
@@ -222,7 +238,14 @@ class VigilOverlayService : Service() {
 
         attachDrag(root, params)
 
-        windowManager.addView(root, params)
+        try {
+            windowManager.addView(root, params)
+        } catch (_: RuntimeException) {
+            stopSelf()
+            return
+        }
+        visible = this
+        listeningChanged(VigilForegroundService.isListening())
         overlayView = root
         renderListening()
         renderSpeeds()
@@ -260,18 +283,19 @@ class VigilOverlayService : Service() {
     }
 
     private fun toggleListening() {
-        listening = !listening
-        renderListening()
-        val intent = Intent(this, VigilForegroundService::class.java).apply {
-            putExtra(VigilForegroundService.EXTRA_START_LISTENING, listening)
+        if (VigilForegroundService.isListening()) {
+            VigilForegroundService.stopListening(this)
+            return
+        }
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED || VigilForegroundService.listener == null) {
+            statusText?.text = "Open Vigil and allow microphone access"
+            return
         }
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                startForegroundService(intent)
-            } else {
-                startService(intent)
-            }
-        } catch (_: Exception) {
+            VigilForegroundService.startListening(this)
+        } catch (_: RuntimeException) {
+            statusText?.text = "Open Vigil to start listening"
         }
     }
 

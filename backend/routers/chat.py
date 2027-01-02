@@ -2,6 +2,7 @@ import json
 import logging
 
 import httpx
+from backend.assistant_policy import POLICY
 from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
@@ -63,7 +64,7 @@ TOOL_IMPLEMENTATIONS = {
 }
 
 
-SYSTEM_PROMPT = (
+SYSTEM_PROMPT = POLICY + (
     # ── Identity ──
     "You are Vigil's AI assistant inside a real-time cross-platform message monitor. "
     "Your job is to answer questions about the user's connected sources, search the web or "
@@ -215,18 +216,16 @@ LLM_PROVIDERS: list[dict] | None = None
 
 
 def _get_providers() -> list[dict]:
-    """Provider chain, in failover order.
-
-    Groq comes first: it is the provider that is actually entitled today.
-    GMI answers 402 (no balance) and OpenRouter 401 (invalid key), so trying
-    them first only added dead round trips before every real answer.
-    """
+    """Prefer the explicitly configured profile before legacy fallbacks."""
     global LLM_PROVIDERS
     if LLM_PROVIDERS is None:
         providers = []
-        if settings.nvidia_api_key:
+        preferred = settings.preferred_llm()
+        if preferred:
+            providers.append(preferred)
+        if settings.nvidia_api_key and (not preferred or preferred["model"] != settings.nvidia_fast_model):
             providers.append({
-                "name": "nvidia",
+                "name": "nvidia-fast" if preferred else "nvidia",
                 "api_key": settings.nvidia_api_key,
                 "model": settings.nvidia_fast_model,
                 "base_url": settings.nvidia_base_url,
@@ -339,9 +338,9 @@ async def _call_llm(
                 "provider %s failed with HTTP %s", cfg["name"], resp.status_code
             )
         except Exception as e:
-            last_error = str(e)
+            last_error = type(e).__name__
             logging.getLogger("vigil.llm").warning(
-                "provider %s raised %s: %s", cfg["name"], type(e).__name__, e
+                "provider %s raised %s", cfg["name"], type(e).__name__
             )
             continue
 
@@ -465,7 +464,7 @@ async def chat(
 
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},
-        {"role": "system", "content": f"Current data:\n{context}"},
+        {"role": "user", "content": f"Current data:\n{context}"},
         {"role": "user", "content": body.message},
     ]
 
@@ -527,7 +526,7 @@ async def chat_query(
     group_filter = f" in group '{body.group}'" if body.group else ""
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},
-        {"role": "system", "content": f"Current data:\n{context}"},
+        {"role": "user", "content": f"Current data:\n{context}"},
         {"role": "user", "content": f"{body.query}{group_filter}. Summarize the relevant recent messages concisely (max 3 sentences)."},
     ]
 
@@ -596,20 +595,27 @@ class StreamRequest(BaseModel):
     message: str
 
 
-def _stream_provider() -> OpenAIProvider:
-    providers = _get_providers()
-    selected = next((item for item in providers if item["name"] == "openai"), None)
-    if selected is None and providers:
-        selected = providers[0]
-    if selected is None:
-        from backend.core.errors import AppError
+async def _stream_with_fallback(messages):
+    from backend.core.errors import AppError
 
+    providers = _get_providers()
+    if not settings.preferred_llm():
+        providers = sorted(providers, key=lambda p: p["name"] != "openai")
+    if not providers:
         raise AppError("config_error", "No LLM provider is configured.", 503)
-    return OpenAIProvider(
-        api_key=selected["api_key"],
-        base_url=selected["base_url"],
-        model=selected["model"],
-    )
+    for cfg in providers:
+        provider = OpenAIProvider(api_key=cfg["api_key"], base_url=cfg["base_url"], model=cfg["model"])
+        started = False
+        try:
+            async for delta in provider.stream(messages):
+                started = True
+                yield delta
+            if started:
+                return
+        except AppError:
+            if started:  # Never splice two providers into one response.
+                raise
+    raise AppError("provider_error", "No provider returned a stream.", 502)
 
 
 @router.post("/stream")
@@ -621,10 +627,9 @@ async def chat_stream(
     context = _build_context(db, current_user.id)
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},
-        {"role": "system", "content": f"Current data:\n{context}"},
+        {"role": "user", "content": f"Current data:\n{context}"},
         {"role": "user", "content": body.message},
     ]
-    provider = _stream_provider()
     pool_key = f"user:{current_user.id}"
     role = "admin" if getattr(current_user, "auth_method", "") == "admin" else "user"
 
@@ -635,7 +640,7 @@ async def chat_stream(
             yield "data: [DONE]\n\n"
             return
         try:
-            async for delta in provider.stream(messages):
+            async for delta in _stream_with_fallback(messages):
                 yield f"data: {json.dumps({'delta': delta})}\n\n"
             yield "data: [DONE]\n\n"
         except Exception as exc:

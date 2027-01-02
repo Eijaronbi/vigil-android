@@ -62,7 +62,7 @@ abstract class CommandBridge {
   Future<String> statusLine();
   Future<String> digest();
   Future<String> searchMessages(String query);
-  Future<String> opencodeTask(String task);
+  Future<String> agentTask(String connectorId, String task);
   Future<bool> setAlertsPaused(bool paused);
   Future<Interpretation?> interpret(String transcript,
       {required List<String> capabilities, required Map<String, dynamic> context});
@@ -142,8 +142,8 @@ class CommandCentre {
       text = text.replaceAll(
           RegExp('\\b${entry.key}\\b'), entry.value);
     }
-    text = text.replaceAll(RegExp(r'\b(\d+) minutes?\b'), r'$1 minute');
-    text = text.replaceAll(RegExp(r'\b(\d+) seconds?\b'), r'$1 second');
+    text = text.replaceAllMapped(RegExp(r'\b(\d+) (minute|second)s?\b'),
+        (m) => '${m[1]} ${m[2]}');
     return text.trim();
   }
 
@@ -156,6 +156,70 @@ class CommandCentre {
     final text = normalize(transcript);
     if (text.isEmpty) {
       return const CommandResult.unknown('I did not catch that.');
+    }
+
+    // Do not let fallbacks turn unsupported financial requests into UI steps.
+    if (RegExp(r'\b(opay|p2p|buy|sell|swap|withdraw|transfer|pay|payment|airtime)\b').hasMatch(text)) {
+      return const CommandResult(outcome: CommandOutcome.answered, mode: 'vigil',
+          spoken: 'No verified payment or exchange connection. No transaction was made.');
+    }
+
+    if (RegExp(r'^(control|connect to|mirror) (my )?(windows pc|pc|computer)$').hasMatch(text)) {
+      final opened = await _capabilities.launchApp('com.carriez.flutter_hbb');
+      return CommandResult(outcome: opened ? CommandOutcome.executed : CommandOutcome.answered,
+          mode: 'device', spoken: opened
+              ? 'Opening RustDesk. Verify the PC and approve the session there.'
+              : 'Could not open RustDesk. Install the trusted client first.');
+    }
+    final named = RegExp(r'^(?:ask |tell )?(opencode|open code|claude code|claude|codex|agent|openclaw|open claw|n8n|whatsapp|telegram|slack)\s+(.+)$',
+        caseSensitive: false).firstMatch(transcript.trim());
+    if (named != null && _bridge != null) {
+      final id = named[1]!.toLowerCase().replaceAll(' ', '');
+      final target = const {'opencode': 'agent_opencode', 'claudecode': 'claude', 'agent': ''}[id] ?? id;
+      final task = named[2]!.trim().replaceFirst(RegExp(r'^to\s+', caseSensitive: false), '');
+      final operation = normalize(task);
+      if (operation == 'status' || {'openclaw', 'n8n'}.contains(target) ||
+          !{'whatsapp', 'telegram', 'slack'}.contains(target)) {
+        final answer = await _bridge.agentTask(target, task);
+        return CommandResult(outcome: CommandOutcome.answered, mode: 'vigil',
+            spoken: answer, detail: {'action': 'connector', 'target': target});
+      }
+    }
+
+    // Compound launches must not silently drop every action after the label.
+    if (RegExp(r'^(open|launch) facebook (and|then) ').hasMatch(text)) {
+      if (!interactive) {
+        return const CommandResult(outcome: CommandOutcome.answered,
+            spoken: 'Enable interactive mode to navigate Facebook.', mode: 'agent');
+      }
+      final actions = text.split(RegExp(r' (?:and then|and|then) ')).skip(1)
+          .map((part) => part.replaceFirst(RegExp(r'^(?:tap|open|go to|swipe|scroll) '), ''))
+          .toList();
+      const allowed = {'home', 'friends', 'notifications', 'menu', 'reels', 'up', 'down'};
+      if (actions.isEmpty || actions.length > 4 || !actions.every(allowed.contains)) {
+        return const CommandResult(outcome: CommandOutcome.answered,
+            spoken: 'I can navigate Facebook tabs and scroll, not submit or post.', mode: 'agent');
+      }
+      if (!await _capabilities.checkSetting('accessibility')) {
+        await _capabilities.openSetting('accessibility');
+        return const CommandResult.unknown('Enable Vigil voice navigation in Accessibility, then repeat the request.');
+      }
+      if (!await _capabilities.launchApp('com.facebook.katana')) {
+        return const CommandResult.unknown('Could not open Facebook.');
+      }
+      for (final action in actions) {
+        var moved = false;
+        for (var attempt = 0; attempt < 5; attempt++) {
+          await Future<void>.delayed(const Duration(milliseconds: 400));
+          if (await _capabilities.navigateFacebook(action)) {
+            moved = true;
+            break;
+          }
+        }
+        if (!moved) return CommandResult.unknown('Stopped at $action. Check Facebook and accessibility access.');
+      }
+      return const CommandResult(outcome: CommandOutcome.executed,
+          spoken: 'Facebook accepted the navigation actions.', mode: 'agent');
     }
 
     CommandResult? missed;
@@ -361,6 +425,9 @@ class CommandCentre {
           detail: {'action': 'media_library_play', 'title': title, 'ok': ok},
         );
       }
+      if (result['permission'] == true) {
+        return CommandResult(outcome: CommandOutcome.answered, spoken: reason, mode: 'music');
+      }
       final fuzzy = await _matchSongWithModel(title);
       if (fuzzy != null) return fuzzy;
       return CommandResult(
@@ -416,26 +483,29 @@ class CommandCentre {
         detail: {'action': 'media_previous', 'ok': ok},
       );
     }
-    final seek = RegExp(r'\b(forward|skip ahead|jump ahead)\b.*?(\d+) second').firstMatch(text);
+    final seek = RegExp(
+      r'\b(forward|skip ahead|jump ahead|back|rewind|seek)\s+(?:(to|by)\s+)?(\d+) (minute|second)\b',
+    ).firstMatch(text);
     if (seek != null) {
-      final seconds = int.tryParse(seek.group(2) ?? '') ?? 0;
-      final ok = await _capabilities.mediaSeek(seconds);
+      final amount = int.tryParse(seek[3]!);
+      if (amount == null || amount > 86400) {
+        return const CommandResult.unknown('Choose a shorter seek time.');
+      }
+      final seconds = amount * (seek[4] == 'minute' ? 60 : 1);
+      final absolute = seek[2] == 'to' || seek[1] == 'seek';
+      final position = absolute ? await _capabilities.mediaPosition() : 0;
+      if (position == null) {
+        return const CommandResult(outcome: CommandOutcome.answered,
+            spoken: 'The player did not report its position.', mode: 'music');
+      }
+      final backwards = seek[1] == 'back' || seek[1] == 'rewind';
+      final delta = absolute ? seconds - position ~/ 1000 : (backwards ? -seconds : seconds);
+      final ok = await _capabilities.mediaSeek(delta);
       return CommandResult(
-        outcome: CommandOutcome.executed,
-        spoken: ok ? 'Forward $seconds seconds.' : 'The player does not expose seeking.',
+        outcome: ok ? CommandOutcome.executed : CommandOutcome.answered,
+        spoken: ok ? 'Playback position changed.' : 'The player does not expose seeking.',
         mode: 'music',
-        detail: {'action': 'media_seek', 'seconds': seconds, 'ok': ok},
-      );
-    }
-    final back = RegExp(r'\b(back|rewind)\b.*?(\d+) second').firstMatch(text);
-    if (back != null) {
-      final seconds = int.tryParse(back.group(2) ?? '') ?? 0;
-      final ok = await _capabilities.mediaSeek(-seconds);
-      return CommandResult(
-        outcome: CommandOutcome.executed,
-        spoken: ok ? 'Back $seconds seconds.' : 'The player does not expose seeking.',
-        mode: 'music',
-        detail: {'action': 'media_seek', 'seconds': -seconds, 'ok': ok},
+        detail: {'action': 'media_seek', 'seconds': delta, 'ok': ok},
       );
     }
     if (RegExp(r'\bwhere (is|are)\b.*\b(song|track|playback)\b').hasMatch(text)) {
@@ -815,22 +885,6 @@ class CommandCentre {
         spoken: line,
         mode: 'vigil',
         detail: {'action': 'status'},
-      );
-    }
-    final agentAsk = RegExp(
-            r'\b(opencode|open code|claude code|claude|codex|cursor|aider|agent)\b\s+(.+)$')
-        .firstMatch(text);
-    if (agentAsk != null) {
-      var task = agentAsk.group(2)!.trim();
-      if (task.toLowerCase().startsWith('to ')) {
-        task = task.substring(3).trim();
-      }
-      final answer = await bridge.opencodeTask(task);
-      return CommandResult(
-        outcome: CommandOutcome.answered,
-        spoken: answer,
-        mode: 'vigil',
-        detail: {'action': 'opencode', 'task': task},
       );
     }
     return null;
