@@ -1,6 +1,7 @@
 // lib/services/voice_service.dart
 import 'dart:async';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
+import 'package:speech_to_text/speech_recognition_error.dart';
 import 'voice_command_service.dart';
 
 /// Event kinds surfaced by VoiceService to the app-state/UI layer.
@@ -65,7 +66,7 @@ class SpeechToTextRecognizer implements VoiceRecognizer {
   @override
   Future<bool> initialize() async {
     final ok = await _speech.initialize(
-      onError: (stt.SpeechRecognitionError error) {
+      onError: (SpeechRecognitionError error) {
         _listening = false;
         _statuses.add(false);
         if (error.permanent) _canRestart = false;
