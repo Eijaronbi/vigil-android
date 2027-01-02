@@ -244,3 +244,13 @@
 - Device: not run (no SDK/device locally). Follow the PR checks for Flutter and release compilation.
 - Blocked: direct Actions dispatch denied; signing and live external services unverified.
 - Next: verify PR artifacts, then configure the HTTPS origin and signing secrets for a trusted build. Do not distribute legacy binaries.
+
+## Session 2027-01-02 — voice and overlay follow-up
+- Integrated upstream overlay and speech changes. Added wake phrase filtering,
+  locked local allowlist, bounded recognizer recovery, seek parsing and scoped
+  Facebook navigation. Native wake tests now require the phrase and an unlocked
+  authenticated session; ambient speech must not execute.
+- Isolated local FastAPI + Redis + SQLite: tests/test_e2e_live.py → 15 passed.
+  No production accounts, hardware or provider round trips tested.
+- The earlier PR build at 1109ae0e compiled debug and unsigned release APKs;
+  use only the current head checks to judge later changes. No signing on PRs.

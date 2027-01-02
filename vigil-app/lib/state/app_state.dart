@@ -420,7 +420,7 @@ class AppState extends ChangeNotifier {
     if (lower.contains('logout') || lower.contains('sign out')) {
       logout();
       confirmation = 'Logged out.';
-    } else if (lower.contains('mute')) {
+    } else if (RegExp(r'\bmute\b').hasMatch(lower)) {
       await setLiveEnabled(false);
       confirmation = 'Live updates muted.';
     } else if (lower.contains('resume') ||
