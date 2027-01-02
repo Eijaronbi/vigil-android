@@ -2,7 +2,8 @@
 # Receives an already uploaded image tag. Only manage containers we created.
 set -euo pipefail
 cd "$1"
-image="vigil-backend:$2"
+release=$2
+image="vigil-backend:$release"
 [[ $2 =~ ^[0-9a-f]{40}$ && -s backend.env ]]
 [[ $(stat -c %a backend.env) == 600 ]]
 docker image inspect "$image" >/dev/null
@@ -19,7 +20,7 @@ if docker container inspect "$name" >/dev/null 2>&1; then
   old=true
 fi
 rollback() {
-  if [[ $(docker inspect -f '{{index .Config.Labels "vigil.release"}}' "$name" 2>/dev/null || true) == "$2" ]]; then
+  if [[ $(docker inspect -f '{{index .Config.Labels "vigil.release"}}' "$name" 2>/dev/null || true) == "$release" ]]; then
     docker rm -f "$name" >/dev/null
   fi
   if $old; then
