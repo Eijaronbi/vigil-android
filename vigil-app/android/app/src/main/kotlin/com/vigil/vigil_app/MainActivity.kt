@@ -12,6 +12,8 @@ class MainActivity : FlutterActivity() {
     private val grantCode = 5721
 
     private fun requestAccess(kind: String, result: MethodChannel.Result) {
+        val debug = applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
+        if (debug) android.util.Log.d("VigilPermission", "request $kind")
         if (pending != null) return result.success(false)
         if (VigilPermissions.check(this, kind)) return result.success(true)
         val permission = VigilPermissions.runtime(kind)
@@ -27,7 +29,8 @@ class MainActivity : FlutterActivity() {
             val intent = VigilPermissions.open(this, kind) ?: return result.success(false)
             startActivity(intent)
             result.success(true)
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            if (debug) android.util.Log.d("VigilPermission", "request failed: ${error.javaClass.simpleName}")
             pending = null
             val fallback = when (kind) {
                 "notification_access" -> Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)

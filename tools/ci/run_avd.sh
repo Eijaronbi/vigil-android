@@ -18,6 +18,7 @@ adb shell wm density
 adb install -t app-debug.apk
 python3 tools/ci/android_smoke.py 2>&1 | tee /tmp/vigil-smoke || {
   grep -E '^(AssertionError:|subprocess\.|xml\.)' /tmp/vigil-smoke | tail -1 | cut -c1-180 | sed 's/^/::error::/' || true
+  adb logcat -d -s VigilPermission:D | grep 'VigilPermission' | tail -10 | sed 's/^/::notice::/' || true
   adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | head -1 | sed 's/^/::notice::/' || true
   exit 1
 }

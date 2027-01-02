@@ -37,7 +37,7 @@ def wait_for(label, scroll=False):
         Path('last-ui.xml').write_text(xml)
         pos = locate(ET.fromstring(xml), label)
         if pos:
-            print('Found', label, pos, flush=True)
+            print('::notice::Found', label, pos, flush=True)
             return pos
         if scroll:
             w, h = map(int, adb('shell', 'wm', 'size').split()[-1].split('x'))
@@ -91,7 +91,11 @@ def manual_route(label, action):
     tap('Grant ' + label)
     time.sleep(2)
     state = adb('shell', 'dumpsys', 'activity', 'activities')
-    assert action in state and 'com.android.settings' in state, f'Missing system route: {action}'
+    if action not in state:
+        # Settings can resolve a forwarded intent to another Settings activity.
+        starts = adb('logcat', '-d', '-s', 'ActivityTaskManager:I')
+        assert any(action in line and 'START u' in line for line in starts.splitlines()), f'Missing system route: {action}'
+    assert re.search(r'(?:mResumedActivity|topResumedActivity).*com.android.settings', state), f'Not in Settings: {action}'
     print('::notice::Opened ' + action + ' (no special access granted)', flush=True)
     adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
     time.sleep(1)

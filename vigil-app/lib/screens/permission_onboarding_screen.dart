@@ -215,6 +215,7 @@ class _PermissionRow extends StatelessWidget {
           const SizedBox(width: 6),
           if (!granted)
             Semantics(
+              container: true,
               label: 'Grant ${entry.label}',
               button: true,
               excludeSemantics: true,
