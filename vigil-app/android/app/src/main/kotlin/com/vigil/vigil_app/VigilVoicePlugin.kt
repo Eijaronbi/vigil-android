@@ -137,7 +137,12 @@ class VigilVoicePlugin :
                         result.success(false)
                         return
                     }
-                    VigilForegroundService.startListening(ctx)
+                    try {
+                        VigilForegroundService.startListening(ctx)
+                    } catch (_: RuntimeException) {
+                        result.success(false)
+                        return
+                    }
                 } else {
                     VigilForegroundService.stopListening(ctx)
                 }
@@ -535,8 +540,7 @@ class VigilVoicePlugin :
                     return
                 }
                 if (VigilOverlayService.canDraw(ctx)) {
-                    VigilOverlayService.start(ctx)
-                    result.success(true)
+                    result.success(VigilOverlayService.start(ctx))
                 } else {
                     result.error("permission", "draw-over-apps permission not granted", null)
                 }
@@ -627,6 +631,7 @@ class VigilVoicePlugin :
     }
 
     override fun onDetachedFromEngine(@NonNull binding: FlutterPlugin.FlutterPluginBinding) {
+        VigilForegroundService.stopListening(binding.applicationContext)
         VigilForegroundService.listener = null
         eventSink = null
         VigilNotificationListenerService.listener = null
