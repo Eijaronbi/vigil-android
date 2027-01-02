@@ -1,0 +1,40 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:vigil_app/services/wake_policy.dart';
+import 'package:vigil_app/services/command_centre.dart';
+import 'package:vigil_app/services/device_capability_service.dart';
+
+class Player extends DeviceCapabilityService {
+  int? delta;
+  @override
+  Future<int?> mediaPosition() async => 30000;
+  @override
+  Future<bool> mediaSeek(int seconds) async {
+    delta = seconds;
+    return true;
+  }
+}
+
+void main() {
+  test('FR-VOICE-01 exact custom phrase, punctuation and ambient speech', () {
+    String? hear(String text) => WakePolicy.command(text, 'Hey Vigil', locked: false);
+    expect(hear('HEY  Vigil, open Facebook.'), 'open Facebook');
+    expect(hear('Hey Vigilant open Facebook'), isNull);
+    expect(hear('open Facebook'), isNull);
+    expect(hear('Hey Vigil'), isNull);
+  });
+  test('FR-VOICE-17 locked commands reject private and chained actions', () {
+    String? hear(String text) => WakePolicy.command('Vigil $text', 'Vigil', locked: true);
+    expect(hear('battery'), 'battery');
+    for (final text in ['send message', 'yes', 'buy bitcoin', 'volume up and call David', 'read screen']) {
+      expect(hear(text), isNull);
+    }
+  });
+  test('FR-VOICE-12 spoken absolute minutes and relative seconds', () async {
+    final player = Player();
+    final router = CommandCentre(capabilities: player);
+    await router.run('forward to three minutes', allowLlm: false);
+    expect(player.delta, 150);
+    await router.run('rewind twenty seconds', allowLlm: false);
+    expect(player.delta, -20);
+  });
+}

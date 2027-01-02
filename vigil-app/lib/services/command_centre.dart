@@ -142,8 +142,8 @@ class CommandCentre {
       text = text.replaceAll(
           RegExp('\\b${entry.key}\\b'), entry.value);
     }
-    text = text.replaceAll(RegExp(r'\b(\d+) minutes?\b'), r'$1 minute');
-    text = text.replaceAll(RegExp(r'\b(\d+) seconds?\b'), r'$1 second');
+    text = text.replaceAllMapped(RegExp(r'\b(\d+) (minute|second)s?\b'),
+        (m) => '${m[1]} ${m[2]}');
     return text.trim();
   }
 
@@ -416,26 +416,29 @@ class CommandCentre {
         detail: {'action': 'media_previous', 'ok': ok},
       );
     }
-    final seek = RegExp(r'\b(forward|skip ahead|jump ahead)\b.*?(\d+) second').firstMatch(text);
+    final seek = RegExp(
+      r'\b(forward|skip ahead|jump ahead|back|rewind|seek)\s+(?:(to|by)\s+)?(\d+) (minute|second)\b',
+    ).firstMatch(text);
     if (seek != null) {
-      final seconds = int.tryParse(seek.group(2) ?? '') ?? 0;
-      final ok = await _capabilities.mediaSeek(seconds);
+      final amount = int.tryParse(seek[3]!);
+      if (amount == null || amount > 86400) {
+        return const CommandResult.unknown('Choose a shorter seek time.');
+      }
+      final seconds = amount * (seek[4] == 'minute' ? 60 : 1);
+      final absolute = seek[2] == 'to' || seek[1] == 'seek';
+      final position = absolute ? await _capabilities.mediaPosition() : 0;
+      if (position == null) {
+        return const CommandResult(outcome: CommandOutcome.answered,
+            spoken: 'The player did not report its position.', mode: 'music');
+      }
+      final backwards = seek[1] == 'back' || seek[1] == 'rewind';
+      final delta = absolute ? seconds - position ~/ 1000 : (backwards ? -seconds : seconds);
+      final ok = await _capabilities.mediaSeek(delta);
       return CommandResult(
-        outcome: CommandOutcome.executed,
-        spoken: ok ? 'Forward $seconds seconds.' : 'The player does not expose seeking.',
+        outcome: ok ? CommandOutcome.executed : CommandOutcome.answered,
+        spoken: ok ? 'Playback position changed.' : 'The player does not expose seeking.',
         mode: 'music',
-        detail: {'action': 'media_seek', 'seconds': seconds, 'ok': ok},
-      );
-    }
-    final back = RegExp(r'\b(back|rewind)\b.*?(\d+) second').firstMatch(text);
-    if (back != null) {
-      final seconds = int.tryParse(back.group(2) ?? '') ?? 0;
-      final ok = await _capabilities.mediaSeek(-seconds);
-      return CommandResult(
-        outcome: CommandOutcome.executed,
-        spoken: ok ? 'Back $seconds seconds.' : 'The player does not expose seeking.',
-        mode: 'music',
-        detail: {'action': 'media_seek', 'seconds': -seconds, 'ok': ok},
+        detail: {'action': 'media_seek', 'seconds': delta, 'ok': ok},
       );
     }
     if (RegExp(r'\bwhere (is|are)\b.*\b(song|track|playback)\b').hasMatch(text)) {

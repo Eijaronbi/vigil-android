@@ -74,6 +74,7 @@ class _VoiceScreenState extends State<VoiceScreen> {
   @override
   void initState() {
     super.initState();
+    _wake = widget.state.wakePhrase;
     _wakeSub = _wakeWord.transcripts.listen(_onWakeTranscript);
     _micSub = _recognizer.transcripts.listen(_onHeard);
     _statusSub = _recognizer.status.listen(_onRecognizerStatus);
@@ -316,13 +317,14 @@ class _VoiceScreenState extends State<VoiceScreen> {
   }
 
   Future<void> _toggleWake() async {
-    var enabled = !_wakeEnabled;
+    final wasEnabled = _wakeEnabled;
+    var enabled = false;
     try {
       enabled = await _wakeWord.toggle();
     } catch (_) {}
     if (!mounted) return;
     setState(() => _wakeEnabled = enabled);
-    if (!enabled) {
+    if (!enabled && !wasEnabled) {
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
         const SnackBar(
           content: Text('Microphone not available. Allow mic access in Settings, then try again.'),
@@ -331,12 +333,15 @@ class _VoiceScreenState extends State<VoiceScreen> {
     }
   }
 
-  void _pickPreset(String word) => setState(() => _wake = word);
+  void _pickPreset(String word) {
+    widget.state.setWakePhrase(word);
+    setState(() => _wake = word);
+  }
 
   void _setCustomWake() {
     final word = _wakeController.text.trim();
     if (word.isEmpty) return;
-    setState(() => _wake = word);
+    _pickPreset(word);
     _wakeController.clear();
   }
 

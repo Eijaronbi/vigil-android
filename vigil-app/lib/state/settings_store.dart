@@ -38,6 +38,10 @@ class SettingsStore {
 
   Future<void> setLivePreference(bool v) async => _prefs.setBool(_live, v);
 
+  String get wakePhrase => _prefs.getString('vigil.wakePhrase') ?? 'VIGIL';
+  Future<void> setWakePhrase(String phrase) async =>
+      _prefs.setString('vigil.wakePhrase', phrase);
+
   bool get overlayEnabled => _prefs.getBool('vigil.overlay') ?? false;
 
   Future<void> setOverlayEnabled(bool value) async =>
