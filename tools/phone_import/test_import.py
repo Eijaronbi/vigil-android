@@ -1,8 +1,9 @@
+import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import unittest
 
 from openpyxl import load_workbook
+
 from tools.phone_import.phone_import import convert
 
 
