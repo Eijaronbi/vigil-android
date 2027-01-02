@@ -254,3 +254,5 @@
   No production accounts, hardware or provider round trips tested.
 - The earlier PR build at 1109ae0e compiled debug and unsigned release APKs;
   use only the current head checks to judge later changes. No signing on PRs.
+
+Expanded scope: named agent routing, Slack auth validation, channel status, read-only n8n/OpenClaw-compatible workflow discovery, and attended PC client handoff. Windows reverse handoff is separate in vigil-pc PR 1. No live peer, account, transaction, or spreadsheet acceptance yet. Test gates in task_plan.md.

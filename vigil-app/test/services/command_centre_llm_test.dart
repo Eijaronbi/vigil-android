@@ -19,7 +19,7 @@ class _InterpretBridge implements CommandBridge {
   Future<String> searchMessages(String query) async => 'no match';
 
   @override
-  Future<String> opencodeTask(String task) async => 'done';
+  Future<String> agentTask(String connectorId, String task) async => 'done';
 
   @override
   Future<bool> setAlertsPaused(bool paused) async => false;

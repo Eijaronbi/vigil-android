@@ -49,6 +49,11 @@ class _ConnectorsScreenState extends State<ConnectorsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                const Text('Try “Slack status”, “Telegram status”, “WhatsApp status”, '
+                    '“n8n list workflows”, “OpenClaw list workflows”, “Ask Codex …” '
+                    'or “Ask Claude Code …”. OpenClaw requires a workflow gateway. '
+                    '“Control my PC” opens RustDesk for manual pairing.'),
+                const SizedBox(height: 12),
                 _AgentServersSection(state: widget.state),
                 const SizedBox(height: 16),
                 TermPanel(
@@ -60,7 +65,7 @@ class _ConnectorsScreenState extends State<ConnectorsScreen> {
                         TermToggle(
                           title: 'Interactive mode',
                           subtitle:
-                              'Vigil reads your screen and can tap, type and scroll for you. Voice commands drive it.',
+                              'Enable supported local navigation. General screen reading and typing are restricted.',
                           value: widget.state.interactiveMode,
                           onChanged: widget.state.setInteractiveMode,
                         ),

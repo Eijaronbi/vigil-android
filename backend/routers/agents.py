@@ -27,7 +27,7 @@ router = APIRouter(prefix="/api/agents", tags=["agents"])
 
 log = logging.getLogger("vigil.agents")
 
-AGENT_CONNECTOR_IDS = ("agent_opencode", "agent_acp", "agent_openai")
+AGENT_CONNECTOR_IDS = ("agent_opencode", "agent_acp", "agent_openai", "claude", "codex")
 
 
 class ConnectServerRequest(BaseModel):
@@ -325,7 +325,10 @@ async def ask(
             "needs_setup": True,
         }
 
-    connector_id = body.connector_id if body.connector_id in available else available[0]
+    if body.connector_id and body.connector_id not in available:
+        return {"spoken": "That agent is not connected. Check Connectors.",
+                "session_id": "", "connector_id": "", "needs_setup": True}
+    connector_id = body.connector_id or available[0]
     session_id = body.session_id
     if not session_id:
         sessions = await _run(db, current_user.id, connector_id, "agent.sessions")

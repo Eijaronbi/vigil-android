@@ -821,13 +821,6 @@ async def connect_slack(
 ):
     from backend.watchers.slack_watcher import SlackWatcher
 
-    existing = user_slack_watchers.get(current_user.id)
-    if existing and existing.get("watcher"):
-        try:
-            await existing["watcher"].stop()
-        except Exception:
-            pass
-
     async def _cb(msg: dict):
         msg["user_id"] = current_user.id
         await _save_and_broadcast(msg, current_user.id)
@@ -835,14 +828,15 @@ async def connect_slack(
     watcher = SlackWatcher(body.token, on_message=_cb)
     try:
         await watcher.start()
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=f"Slack connection failed: {e}")
+    except Exception:
+        raise HTTPException(status_code=400, detail="Slack authentication failed or unreachable") from None
+    existing = user_slack_watchers.get(current_user.id)
     user_slack_watchers[current_user.id] = {
-        "watcher": watcher,
-        "running": True,
-        "team": "connected",
+        "watcher": watcher, "running": True, "team": watcher._team,
     }
-    return {"connected": True, "team": "connected"}
+    if existing and existing.get("watcher"):
+        await existing["watcher"].stop()
+    return {"connected": True, "team": watcher._team}
 
 
 @router.post("/slack/disconnect")

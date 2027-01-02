@@ -77,3 +77,9 @@ Errors encountered
 5. APK rebuilt: 87,513,443 bytes, SHA256 `06F18068...9704`; release-signed.
 6. Remaining: physical-device checks (screenshot/OCR, secure window, background mic),
    Postgres/RLS, live provider/connector calls.
+
+## Expanded acceptance gates
+- Verify per-owner connector status, named agent isolation, workflow discovery and disconnect. Require authenticated live accounts and confirmed writes before sign-off.
+- Android to Windows: begin with attended visual client handoff; verify remote session, consent, launch, file retrieval, CSV and Excel workflows on owned devices before claiming remote automation.
+- Windows to Android: separate vigil-pc PR for attended handoff. Verify with phone and Windows host. No unattended grants.
+- Keep OPAY and P2P blocked until approved sandbox, transaction review, replay prevention and receipts are available.

@@ -19,7 +19,7 @@ class FakeBridge implements CommandBridge {
   Future<String> searchMessages(String query) async => 'no match';
 
   @override
-  Future<String> opencodeTask(String task) async => 'done';
+  Future<String> agentTask(String connectorId, String task) async => '$connectorId:$task';
 
   @override
   Future<bool> setAlertsPaused(bool paused) async => false;
@@ -52,6 +52,14 @@ class FakeRunner implements AgentStepRunner {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('explicit targets take precedence over generic device commands', () async {
+    final centre = CommandCentre(bridge: FakeBridge());
+    expect((await centre.run('Ask Codex to open README.md')).spoken, 'codex:open README.md');
+    expect((await centre.run('Claude Code review PR')).spoken, 'claude:review PR');
+    expect((await centre.run('Slack status')).spoken, 'slack:status');
+    expect((await centre.run('Open Claw list workflows')).spoken, 'openclaw:list workflows');
+  });
 
   group('looksCompound', () {
     test('a single action stays deterministic', () {

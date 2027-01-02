@@ -27,6 +27,10 @@ class SlackWatcher:
         self._team = None
 
     async def start(self):
+        identity = await self._api("auth.test", {})
+        if not identity.get("team_id") or not identity.get("user_id"):
+            raise ValueError("Slack authentication failed")
+        self._team = identity.get("team") or identity["team_id"]
         self._running = True
         self._task = asyncio.create_task(self._loop())
 

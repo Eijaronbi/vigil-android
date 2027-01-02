@@ -37,7 +37,7 @@ class _SilentBridge implements CommandBridge {
   Future<String> searchMessages(String query) async => '';
 
   @override
-  Future<String> opencodeTask(String task) async => '';
+  Future<String> agentTask(String connectorId, String task) async => '';
 
   @override
   Future<bool> setAlertsPaused(bool paused) async => false;

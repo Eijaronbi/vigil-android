@@ -100,7 +100,9 @@ class AgentServerService {
       final uri = _u(path);
       final response = method == 'GET'
           ? await _client.get(uri, headers: _headers).timeout(const Duration(seconds: 20))
-          : await _client
+          : method == 'DELETE'
+              ? await _client.delete(uri, headers: _headers).timeout(const Duration(seconds: 20))
+              : await _client
               .post(uri, headers: _headers, body: jsonEncode(body ?? {}))
               .timeout(const Duration(seconds: 120));
       if (response.statusCode >= 400) {
@@ -298,8 +300,30 @@ class AgentCommandBridge implements CommandBridge {
   }
 
   @override
-  Future<String> opencodeTask(String task) async {
-    final answer = await agents.ask(task);
+  Future<String> agentTask(String connectorId, String task) async {
+    final operation = CommandCentre.normalize(task);
+    if (operation == 'status' && connectorId.isNotEmpty) {
+      final result = await agents._send('GET', '/api/connectors');
+      if (result is Map && result['connectors'] is List) {
+        for (final item in result['connectors'] as List) {
+          if (item is Map && item['source'] == connectorId) {
+            return '${item['label']}: ${item['linked'] == true ? 'linked' : 'not linked'}.';
+          }
+        }
+      }
+      return 'I could not verify that connection.';
+    }
+    if (connectorId == 'openclaw' || connectorId == 'n8n') {
+      if (operation != 'list workflows') return 'Try list workflows. Writes need approval.';
+      final result = await agents._send('POST', '/api/integrations/$connectorId/execute',
+          {'operation': 'workflows.list', 'params': {'limit': 10}});
+      if (result is! Map || result['ok'] != true || result['data'] is! List) {
+        return 'I could not list workflows. Check your gateway connection.';
+      }
+      final names = (result['data'] as List).whereType<Map>().map((w) => w['name']).whereType<String>().take(10);
+      return names.isEmpty ? 'No workflows found.' : names.join(', ');
+    }
+    final answer = await agents.ask(task, connectorId: connectorId);
     return answer.spoken;
   }
 

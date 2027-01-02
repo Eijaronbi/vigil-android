@@ -62,7 +62,7 @@ abstract class CommandBridge {
   Future<String> statusLine();
   Future<String> digest();
   Future<String> searchMessages(String query);
-  Future<String> opencodeTask(String task);
+  Future<String> agentTask(String connectorId, String task);
   Future<bool> setAlertsPaused(bool paused);
   Future<Interpretation?> interpret(String transcript,
       {required List<String> capabilities, required Map<String, dynamic> context});
@@ -162,6 +162,28 @@ class CommandCentre {
     if (RegExp(r'\b(opay|p2p|buy|sell|swap|withdraw|transfer|pay|payment|airtime)\b').hasMatch(text)) {
       return const CommandResult(outcome: CommandOutcome.answered, mode: 'vigil',
           spoken: 'No verified payment or exchange connection. No transaction was made.');
+    }
+
+    if (RegExp(r'^(control|connect to|mirror) (my )?(windows pc|pc|computer)$').hasMatch(text)) {
+      final opened = await _capabilities.launchApp('com.carriez.flutter_hbb');
+      return CommandResult(outcome: opened ? CommandOutcome.executed : CommandOutcome.answered,
+          mode: 'device', spoken: opened
+              ? 'Opening RustDesk. Verify the PC and approve the session there.'
+              : 'Could not open RustDesk. Install the trusted client first.');
+    }
+    final named = RegExp(r'^(?:ask |tell )?(opencode|open code|claude code|claude|codex|agent|openclaw|open claw|n8n|whatsapp|telegram|slack)\s+(.+)$',
+        caseSensitive: false).firstMatch(transcript.trim());
+    if (named != null && _bridge != null) {
+      final id = named[1]!.toLowerCase().replaceAll(' ', '');
+      final target = const {'opencode': 'agent_opencode', 'claudecode': 'claude', 'agent': ''}[id] ?? id;
+      final task = named[2]!.trim().replaceFirst(RegExp(r'^to\s+', caseSensitive: false), '');
+      final operation = normalize(task);
+      if (operation == 'status' || {'openclaw', 'n8n'}.contains(target) ||
+          !{'whatsapp', 'telegram', 'slack'}.contains(target)) {
+        final answer = await _bridge.agentTask(target, task);
+        return CommandResult(outcome: CommandOutcome.answered, mode: 'vigil',
+            spoken: answer, detail: {'action': 'connector', 'target': target});
+      }
     }
 
     // Compound launches must not silently drop every action after the label.
@@ -856,22 +878,6 @@ class CommandCentre {
         spoken: line,
         mode: 'vigil',
         detail: {'action': 'status'},
-      );
-    }
-    final agentAsk = RegExp(
-            r'\b(opencode|open code|claude code|claude|codex|cursor|aider|agent)\b\s+(.+)$')
-        .firstMatch(text);
-    if (agentAsk != null) {
-      var task = agentAsk.group(2)!.trim();
-      if (task.toLowerCase().startsWith('to ')) {
-        task = task.substring(3).trim();
-      }
-      final answer = await bridge.opencodeTask(task);
-      return CommandResult(
-        outcome: CommandOutcome.answered,
-        spoken: answer,
-        mode: 'vigil',
-        detail: {'action': 'opencode', 'task': task},
       );
     }
     return null;

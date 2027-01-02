@@ -140,7 +140,7 @@ class TestAgentServers:
         data = resp.json()
         assert data["hosting"] == "bring-your-own"
         ids = {s["connector_id"] for s in data["servers"]}
-        assert {"agent_opencode", "agent_acp", "agent_openai"} <= ids
+        assert {"agent_opencode", "agent_acp", "agent_openai", "claude", "codex"} <= ids
 
     def test_ask_without_a_server_asks_for_setup(self, auth_headers: dict):
         resp = client.post("/api/agents/ask", headers=auth_headers, json={"text": "fix the bug"})
@@ -207,6 +207,10 @@ class TestAgentServers:
                 "allow_private_network": True,
             },
         )
+        rejected = client.post("/api/agents/ask", headers=auth_headers,
+                               json={"connector_id": "codex", "text": "private"})
+        assert rejected.json()["needs_setup"] is True
+        assert not fake_opencode["state"]["prompts"]
         resp = client.post(
             "/api/agents/ask", headers=auth_headers, json={"text": "status?"}
         )
