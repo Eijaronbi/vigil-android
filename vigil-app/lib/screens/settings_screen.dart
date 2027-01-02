@@ -27,6 +27,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _autoReply = true;
   bool _paused = false;
   bool _overlayOn = false;
+  String? _serverHint;
 
   static const _caps = <(IconData, String, String)>[
     (Icons.mic, 'Wake word', 'voice-triggered commands'),
@@ -84,9 +85,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final trimmed = value.trim();
     final valid = SettingsStore.accepts(trimmed);
     if (valid) widget.store?.setBaseUrl(trimmed);
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(valid
+    setState(() => _serverHint = valid
         ? 'Restart Vigil to use this server.'
-        : 'Enter an HTTPS server URL without credentials, query or fragment.')));
+        : 'Enter an HTTPS server URL without credentials, query or fragment.');
   }
 
   void _onLiveChanged(bool value) {
@@ -153,12 +154,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   onChanged: widget.state.setSpeakNewMessages,
                 ),
                 TermToggle(
-                  title: 'Always-on overlay',
-                  subtitle: 'talk to Vigil from any app',
-                  value: _overlayOn,
-                  onChanged: _onOverlayChanged,
-                ),
-                TermToggle(
                   title: 'Pause all',
                   subtitle: 'stop alerts & auto-reply',
                   value: _paused,
@@ -209,6 +204,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   subtitle: 'connect to backend',
                   value: widget.state.liveEnabled,
                   onChanged: _onLiveChanged,
+                ),
+                if (_serverHint != null) Text(_serverHint!),
+                TermToggle(
+                  title: 'Always-on overlay',
+                  subtitle: 'talk to Vigil from any app',
+                  value: _overlayOn,
+                  onChanged: _onOverlayChanged,
                 ),
                 const Divider(color: AppTheme.border),
                 Row(
