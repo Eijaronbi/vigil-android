@@ -398,3 +398,7 @@ A connector is accepted when all pass:
 - A new version can be tested side by side; activation is per instance.
 - Deprecation requires a warning in the UI and a migration note.
 - The runtime supports the last two manifest schema versions.
+
+FR-CON-11 implementation note: the bridge binds to loopback by default. Keep a
+single private process per session directory; lifecycle operations serialize per
+sid in memory, not across replicas. Never commit the bridge auth directory.

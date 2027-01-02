@@ -1,3 +1,4 @@
+import { serializeBySession } from './session-queue.js';
 import express from 'express';
 import pino from 'pino';
 import QRCode from 'qrcode';
@@ -15,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const AUTH_ROOT = path.join(here, '..', 'auth');
 const PORT = Number(process.env.WA_BRIDGE_PORT || 3200);
-const HOST = process.env.WA_BRIDGE_HOST || '0.0.0.0';
+const HOST = process.env.WA_BRIDGE_HOST || '127.0.0.1';
 const MAX_MESSAGES = Number(process.env.WA_BRIDGE_MAX_MESSAGES || 500);
 const log = pino({ level: process.env.WA_BRIDGE_LOG_LEVEL || 'info' });
 
@@ -23,6 +24,7 @@ const app = express();
 app.use(express.json({ limit: '2mb' }));
 
 const sessions = new Map();
+const schedule = serializeBySession();
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -205,6 +207,7 @@ async function connectSocket(session) {
   });
 
   sock.ev.on('connection.update', async (update) => {
+    if (session.sock !== sock || session.loggedOut) return;
     const { connection, qr, lastDisconnect } = update || {};
     if (qr) {
       try {
@@ -219,7 +222,7 @@ async function connectSocket(session) {
       session.status = 'linked';
       session.qrDataUrl = null;
       session.phone_number = sock.user?.id?.split(':')[0] || null;
-      log.info({ sid: session.sid, phone: session.phone_number }, 'whatsapp linked');
+      log.info({ sid: session.sid }, 'whatsapp linked');
     }
     if (connection === 'close') {
       session.linked = false;
@@ -230,11 +233,13 @@ async function connectSocket(session) {
         log.warn({ sid: session.sid }, 'whatsapp logged out, relink required');
       } else {
         setTimeout(() => {
-          if (sessions.get(session.sid) === session && !session.linked && !session.loggedOut) {
-            connectSocket(session).catch((err) => {
-              log.warn({ sid: session.sid, err: String(err) }, 'reconnect failed');
-            });
-          }
+          schedule(session.sid, async () => {
+            if (sessions.get(session.sid) === session && session.sock === sock && !session.linked && !session.loggedOut) {
+              await connectSocket(session);
+            }
+          }).catch((err) => {
+            log.warn({ sid: session.sid, err: String(err) }, 'reconnect failed');
+          });
         }, 3000);
       }
     }
@@ -310,7 +315,11 @@ async function requestPairing(session, phone) {
   return null;
 }
 
-async function startSession(sid, options = {}) {
+function startSession(sid, options = {}) {
+  return schedule(sid, () => startExclusive(sid, options));
+}
+
+async function startExclusive(sid, options) {
   const existing = sessions.get(sid);
   if (existing && !existing.loggedOut) {
     if (options.pairing_code && existing.sock && !existing.linked) {
@@ -339,7 +348,12 @@ async function startSession(sid, options = {}) {
     contacts: new Map(),
   };
   sessions.set(sid, session);
-  await connectSocket(session);
+  try {
+    await connectSocket(session);
+  } catch (err) {
+    sessions.delete(sid);
+    throw err;
+  }
   if (options.pairing_code && session.sock) {
     await requestPairing(session, options.pairing_code);
   }
@@ -577,11 +591,13 @@ app.post('/disconnect', async (req, res) => {
     res.status(400).json({ error: 'invalid sid' });
     return;
   }
+  await schedule(sid, () => disconnectSession(sid));
+  res.json({ ok: true });
+});
+
+async function disconnectSession(sid) {
   const session = sessions.get(sid);
-  if (!session) {
-    res.json({ ok: true });
-    return;
-  }
+  if (!session) return;
   try {
     if (session.sock) await session.sock.logout();
   } catch (err) {
@@ -591,8 +607,7 @@ app.post('/disconnect', async (req, res) => {
   session.loggedOut = true;
   session.status = 'disconnected';
   sessions.delete(sid);
-  res.json({ ok: true });
-});
+}
 
 app.listen(PORT, HOST, () => {
   log.info({ port: PORT, auth_root: AUTH_ROOT }, 'wa-bridge listening');
