@@ -1,6 +1,5 @@
 // lib/screens/permission_onboarding_screen.dart
 import 'package:flutter/material.dart';
-import 'package:permission_handler/permission_handler.dart';
 
 import '../services/device_capability_service.dart';
 import '../services/permission_state_service.dart';
@@ -25,15 +24,6 @@ class _PermissionOnboardingScreenState
   final PermissionStateService _permissions =
       PermissionStateService(capabilities: DeviceCapabilityService());
   bool _loaded = false;
-
-  static const _runtimeRequests = <String, Permission>{
-    'microphone': Permission.microphone,
-    'notifications': Permission.notification,
-    'contacts': Permission.contacts,
-    'phone_state': Permission.phone,
-    'call_phone': Permission.phone,
-    'camera': Permission.camera,
-  };
 
   @override
   void initState() {
@@ -66,13 +56,10 @@ class _PermissionOnboardingScreenState
   }
 
   Future<void> _grant(PermissionState entry) async {
-    final runtime = _runtimeRequests[entry.kind];
-    if (runtime != null) {
-      await runtime.request();
-      await _permissions.refresh();
-      return;
+    final opened = await _permissions.request(entry.kind);
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(entry.hint)));
     }
-    await _permissions.openSettings(entry.kind);
   }
 
   @override
@@ -227,10 +214,15 @@ class _PermissionRow extends StatelessWidget {
           ),
           const SizedBox(width: 6),
           if (!granted)
-            TextButton(
-              onPressed: onGrant,
-              child: const Text('grant',
-                  style: TextStyle(color: AppTheme.amber)),
+            Semantics(
+              label: 'Grant ${entry.label}',
+              button: true,
+              excludeSemantics: true,
+              onTap: onGrant,
+              child: TextButton(
+                onPressed: onGrant,
+                child: const Text('grant', style: TextStyle(color: AppTheme.amber)),
+              ),
             ),
         ],
       ),

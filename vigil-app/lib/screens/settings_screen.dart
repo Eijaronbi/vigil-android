@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'permission_onboarding_screen.dart';
 import '../state/app_state.dart';
 import '../state/settings_store.dart';
 import '../theme/app_theme.dart';
@@ -73,7 +74,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (!mounted) return;
       setState(() => _overlayOn = ok);
       if (!ok) {
-        await widget.state.permissions.openSettings('overlay');
+        await widget.state.permissions.request('overlay');
       }
       return;
     }
@@ -242,6 +243,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
               children: [
                 for (final (icon, name, sub) in _caps)
                   _CapRow(icon: icon, name: name, sub: sub),
+                TermButton(
+                  label: '[ permissions ]', variant: 'ghost',
+                  onPressed: () async {
+                    await Navigator.of(context).push<void>(MaterialPageRoute(
+                      builder: (page) => PermissionOnboardingScreen(
+                        onComplete: () => Navigator.of(page).pop(),
+                      ),
+                    ));
+                    if (mounted) await widget.state.permissions.refresh();
+                  },
+                ),
               ],
             ),
           ),

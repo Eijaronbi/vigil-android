@@ -14,7 +14,9 @@ class MusicScreen extends StatefulWidget {
   State<MusicScreen> createState() => _MusicScreenState();
 }
 
-class _MusicScreenState extends State<MusicScreen> {
+class _MusicScreenState extends State<MusicScreen> with WidgetsBindingObserver {
+  bool _needsMusic = false;
+  int _loadGeneration = 0;
   late final DeviceCapabilityService _caps = widget.state.capabilities;
   late final SpeechToTextRecognizer _mic = SpeechToTextRecognizer();
   StreamSubscription<String>? _sub;
@@ -34,6 +36,7 @@ class _MusicScreenState extends State<MusicScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _sub = _mic.transcripts.listen(_onHeard);
     _loadLibrary();
     _poll = Timer.periodic(const Duration(seconds: 2), (_) => _readStatus());
@@ -41,6 +44,7 @@ class _MusicScreenState extends State<MusicScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _sub?.cancel();
     _poll?.cancel();
     _mic.stopListening();
@@ -48,15 +52,22 @@ class _MusicScreenState extends State<MusicScreen> {
     super.dispose();
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _loadLibrary();
+  }
+
   Future<void> _loadLibrary() async {
-    final rows = await _caps.mediaLibraryList();
-    if (!mounted) return;
+    final generation = ++_loadGeneration;
     final allowed = await _caps.checkSetting('media_audio');
+    final rows = allowed ? await _caps.mediaLibraryList() : <Map<String, dynamic>>[];
+    if (!mounted || generation != _loadGeneration) return;
     setState(() {
+      _needsMusic = !allowed;
       _library = rows;
       if (!allowed) {
         _libraryError =
-            'Vigil needs the Music and audio permission to read this phone\'s songs.';
+            'Allow Music and audio (Files and media on older phones). If blocked, tap again and choose Permissions.';
       } else if (rows.isEmpty) {
         _libraryError = 'No audio files found on this phone yet.';
       } else {
@@ -91,6 +102,11 @@ class _MusicScreenState extends State<MusicScreen> {
       await _mic.stopListening();
       if (mounted) setState(() => _listening = false);
       return;
+    }
+    if (!await _caps.checkSetting('microphone')) {
+      if (!mounted) return;
+      await widget.state.permissions.request('microphone');
+      if (!mounted || !widget.state.permissions.granted('microphone')) return;
     }
     if (!_ready) {
       _ready = await _mic.initialize();
@@ -396,15 +412,25 @@ class _MusicScreenState extends State<MusicScreen> {
                 title: 'phone library',
                 status: '${_library.length} songs',
                 child: _libraryError.isNotEmpty
-                    ? Text(_libraryError, style: mono)
+                    ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(_libraryError, style: mono),
+                        if (_needsMusic)
+                          TermButton(label: '[ allow music ]', variant: 'ghost',
+                            onPressed: () async {
+                              await widget.state.permissions.request('media_audio');
+                              if (mounted) await _loadLibrary();
+                            }),
+                      ])
                     : Column(
                         children: [
                           for (final row in _library.take(40))
                             InkWell(
-                              onTap: () {
+                              onTap: () async {
                                 final index = _library.indexOf(row);
-                                _caps.mediaLibraryQueue(_library, index);
-                                _readStatus();
+                                final ok = await _caps.mediaLibraryQueue(_library, index);
+                                if (!mounted) return;
+                                if (!ok) setState(() => _action = 'Playback failed. Check music access and audio focus.');
+                                await _readStatus();
                               },
                               child: Padding(
                                 padding:

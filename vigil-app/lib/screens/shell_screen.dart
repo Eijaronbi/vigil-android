@@ -89,6 +89,7 @@ class _ShellScreenState extends State<ShellScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      unawaited(widget.state.permissions.refresh());
       unawaited(widget.state.ensureOverlay());
     }
   }
@@ -179,7 +180,10 @@ class _ShellScreenState extends State<ShellScreen>
     }
     if (!_permissionsDone) {
       return PermissionOnboardingScreen(
-          onComplete: () => setState(() => _permissionsDone = true));
+          onComplete: () {
+            unawaited(widget.state.permissions.refresh());
+            setState(() => _permissionsDone = true);
+          });
     }
     return Scaffold(
       backgroundColor: AppTheme.bg,

@@ -2,6 +2,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 
 import 'device_capability_service.dart';
 
@@ -68,7 +69,7 @@ class PermissionStateService extends ChangeNotifier {
       label: 'Accessibility',
       granted: false,
       why: 'Lets Vigil read the screen and act on it in interactive mode.',
-      hint: 'Enable "VIGIL screen reader" in accessibility settings.',
+      hint: 'Open installed apps → Vigil voice navigation (Facebook) → enable, then return.',
     ),
     PermissionState(
       kind: 'overlay',
@@ -89,7 +90,7 @@ class PermissionStateService extends ChangeNotifier {
       label: 'Phone state',
       granted: false,
       why: 'Lets Vigil announce who is calling.',
-      hint: 'Open app settings and allow Phone state.',
+      hint: 'Allow Phone to detect call state. If blocked: Permissions → Phone.',
     ),
     PermissionState(
       kind: 'call_phone',
@@ -103,7 +104,7 @@ class PermissionStateService extends ChangeNotifier {
       label: 'Music library',
       granted: false,
       why: 'Lets Vigil play songs from this phone by voice.',
-      hint: 'Open app settings and allow Music and audio.',
+      hint: 'Allow Music and audio (Files and media on older Android). If blocked, tap grant again → Permissions.',
     ),
     PermissionState(
       kind: 'camera',
@@ -111,6 +112,16 @@ class PermissionStateService extends ChangeNotifier {
       granted: false,
       why: 'Optional. Used when a command asks about what you are looking at.',
       hint: 'Open app settings and allow Camera.',
+    ),
+    PermissionState(
+      kind: 'answer_calls', label: 'Answer calls', granted: false,
+      why: 'Optional. Allows Vigil to answer a call on request.',
+      hint: 'Allow Phone. If blocked: Permissions → Phone.',
+    ),
+    PermissionState(
+      kind: 'battery', label: 'Battery optimization', granted: false,
+      why: 'Optional. Keep wake listening active with the screen off.',
+      hint: 'Allow background use for Vigil, or select Vigil → Don’t optimize.',
     ),
   ];
 
@@ -130,17 +141,32 @@ class PermissionStateService extends ChangeNotifier {
 
   List<PermissionState> get missing => states.where((s) => !s.granted).toList();
 
+  static const _requests = MethodChannel('com.vigil/permissions');
+  Future<bool> request(String kind) async {
+    if (_disposed) return false;
+    try {
+      // Never time out a user deciding in an Android permission dialog.
+      return await _requests.invokeMethod<bool>('request', {'kind': kind}) ?? false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    } finally {
+      await refresh();
+    }
+  }
+
+  int _generation = 0;
   Future<void> refresh() async {
     if (_disposed) return;
+    final generation = ++_generation;
+    final grants = await Future.wait(_catalog.map((p) => _capabilities.checkSetting(p.kind)));
+    if (_disposed || generation != _generation) return;
     var changed = false;
-    for (final base in _catalog) {
-      final ok = await _capabilities.checkSetting(base.kind);
-      final current = _states[base.kind];
-      if (current == null) {
-        _states[base.kind] = base.copyWith(granted: ok);
-        changed = true;
-      } else if (current.granted != ok) {
-        _states[base.kind] = current.copyWith(granted: ok);
+    for (var i = 0; i < _catalog.length; i++) {
+      final base = _catalog[i];
+      if (_states[base.kind]?.granted != grants[i]) {
+        _states[base.kind] = base.copyWith(granted: grants[i]);
         changed = true;
       }
     }

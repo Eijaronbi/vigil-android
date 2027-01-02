@@ -200,6 +200,10 @@ class CommandCentre {
         return const CommandResult(outcome: CommandOutcome.answered,
             spoken: 'I can navigate Facebook tabs and scroll, not submit or post.', mode: 'agent');
       }
+      if (!await _capabilities.checkSetting('accessibility')) {
+        await _capabilities.openSetting('accessibility');
+        return const CommandResult.unknown('Enable Vigil voice navigation in Accessibility, then repeat the request.');
+      }
       if (!await _capabilities.launchApp('com.facebook.katana')) {
         return const CommandResult.unknown('Could not open Facebook.');
       }
@@ -420,6 +424,9 @@ class CommandCentre {
           mode: 'music',
           detail: {'action': 'media_library_play', 'title': title, 'ok': ok},
         );
+      }
+      if (result['permission'] == true) {
+        return CommandResult(outcome: CommandOutcome.answered, spoken: reason, mode: 'music');
       }
       final fuzzy = await _matchSongWithModel(title);
       if (fuzzy != null) return fuzzy;

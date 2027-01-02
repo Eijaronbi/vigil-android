@@ -16,6 +16,14 @@ class Player extends DeviceCapabilityService {
 
 class Navigation extends DeviceCapabilityService {
   final events = <String>[];
+  bool enabled = true;
+  @override
+  Future<bool> checkSetting(String kind) async => enabled;
+  @override
+  Future<bool> openSetting(String kind) async {
+    events.add(kind);
+    return true;
+  }
   @override
   Future<bool> launchApp(String packageName) async {
     events.add(packageName);
@@ -29,6 +37,11 @@ class Navigation extends DeviceCapabilityService {
 }
 
 void main() {
+  test('missing accessibility opens its system page before navigation', () async {
+    final device = Navigation()..enabled = false;
+    await CommandCentre(capabilities: device).run('open Facebook and tap notifications', interactive: true);
+    expect(device.events, ['accessibility']);
+  });
   test('FR-RAMP-07 unlinked orders cannot fall through to an agent', () async {
     final device = Navigation();
     final router = CommandCentre(capabilities: device);
