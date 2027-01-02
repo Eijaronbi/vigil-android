@@ -44,3 +44,6 @@ tmp/
 .tooling/
 .cache/
 **/.cache/
+
+**/android/local.properties
+*.bak.*
