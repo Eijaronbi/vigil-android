@@ -347,7 +347,7 @@ class VigilVoicePlugin :
                 val bm = context?.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
                 result.success(bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY))
             }
-            "a11y_read" -> result.success(VigilAccessibilityService.lastScreenText)
+            "a11y_read" -> result.success(VigilAccessibilityService.readScreen())
             "check_setting" -> {
                 val ctx = context
                 if (ctx == null) {

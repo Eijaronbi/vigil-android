@@ -44,22 +44,37 @@ class VigilAccessibilityService : AccessibilityService() {
         }
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent) {
-        val text = event.text?.firstOrNull()?.takeIf { it.isNotBlank() }?.toString()
-            ?: event.source?.let { node -> collectText(node).takeIf { it.isNotBlank() } }
-        if (!text.isNullOrBlank()) {
-            lastScreenText = text.take(MAX_TEXT_CHARS)
+    // Never cache unsolicited event text, notifications or previous windows.
+    override fun onAccessibilityEvent(event: AccessibilityEvent) = Unit
+
+    override fun onInterrupt() = stopAgentSession()
+
+    private val sensitive = Regex(
+        """(?i)\b(pin|passcode|password|otp|one.time (code|password)|biometric|fingerprint|verification code|confirm payment|pay now|transfer money)\b"""
+    )
+
+    // Fail closed on incomplete scans. Inspect field metadata before any text.
+    private fun safeRoot(): AccessibilityNodeInfo? {
+        if (!agentSessionActive) return null
+        val root = rootInActiveWindow ?: return null
+        var remaining = 512
+        fun safe(node: AccessibilityNodeInfo, depth: Int): Boolean {
+            if (--remaining < 0 || depth > MAX_DEPTH || node.isPassword) return false
+            if (sensitive.containsMatchIn(node.contentDescription ?: "")) return false
+            if (!node.isEditable && sensitive.containsMatchIn(node.text ?: "")) return false
+            for (i in 0 until node.childCount) {
+                val child = node.getChild(i) ?: return false
+                val allowed = safe(child, depth + 1)
+                child.recycle()
+                if (!allowed) return false
+            }
+            return true
         }
-        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-            lastWindowTitle = event.className?.toString()
-            refreshTree()
-        }
+        return root.takeIf { safe(it, 0) }
     }
 
-    override fun onInterrupt() {}
-
     private fun collectText(node: AccessibilityNodeInfo, depth: Int = 0): String {
-        if (depth > MAX_DEPTH) return ""
+        if (depth > MAX_DEPTH || node.isPassword || node.isEditable) return ""
         val sb = StringBuilder()
         node.text?.toString()?.takeIf { it.isNotBlank() }?.let { sb.append(it).append(' ') }
         for (i in 0 until node.childCount) {
@@ -71,7 +86,7 @@ class VigilAccessibilityService : AccessibilityService() {
     }
 
     private fun collectNodes(node: AccessibilityNodeInfo, depth: Int = 0, sink: MutableList<Map<String, Any>>) {
-        if (depth > MAX_DEPTH || sink.size >= MAX_NODES) return
+        if (node.isPassword || node.isEditable || depth > MAX_DEPTH || sink.size >= MAX_NODES) return
         val text = node.text?.toString()?.trim().orEmpty()
         val desc = node.contentDescription?.toString()?.trim().orEmpty()
         if (text.isNotEmpty() || desc.isNotEmpty() || node.isClickable || node.isEditable) {
@@ -97,13 +112,6 @@ class VigilAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun refreshTree() {
-        val root = rootInActiveWindow ?: return
-        val sink = mutableListOf<Map<String, Any>>()
-        collectNodes(root, 0, sink)
-        lastNodes = sink
-    }
-
     companion object {
         private const val MAX_TEXT_CHARS = 512
         private const val MAX_DEPTH = 8
@@ -120,18 +128,6 @@ class VigilAccessibilityService : AccessibilityService() {
         private const val GESTURE_TIMEOUT_MS = 1200L
 
         @Volatile
-        var lastScreenText: String? = null
-            private set
-
-        @Volatile
-        var lastWindowTitle: String? = null
-            private set
-
-        @Volatile
-        var lastNodes: List<Map<String, Any>> = emptyList()
-            private set
-
-        @Volatile
         var agentSessionActive: Boolean = false
             private set
 
@@ -145,40 +141,23 @@ class VigilAccessibilityService : AccessibilityService() {
 
         fun stopAgentSession() {
             agentSessionActive = false
+            if (continuousSwipeRunning) stopContinuousSwipe()
         }
 
-        fun readScreen(): String? = lastScreenText
+        fun readScreen(): String? = observe()["text"] as? String
 
-        fun nodes(): List<Map<String, Any>> = lastNodes
+        fun nodes(): Any? = observe()["nodes"]
 
-        /**
-         * Fresh snapshot of what is on screen right now: the visible text, the
-         * interactive elements, and the package in the foreground. Used by the
-         * LLM agent loop so a plan is written against the screen as it is now,
-         * not against whatever was last cached.
-         */
         fun observe(): Map<String, Any> {
-            val service = instance
-            val root = service?.rootInActiveWindow
-            if (service == null || root == null) {
-                return mapOf(
-                    "text" to (lastScreenText ?: ""),
-                    "nodes" to lastNodes,
-                    "package" to ""
-                )
-            }
+            val blocked = mapOf("text" to "", "nodes" to emptyList<Any>(), "package" to "")
+            val service = instance ?: return blocked
+            val root = service.safeRoot() ?: return blocked
             val sink = mutableListOf<Map<String, Any>>()
             service.collectNodes(root, 0, sink)
-            val text = service.collectText(root)
-            val pkg = root.packageName?.toString() ?: ""
-            lastNodes = sink
-            if (text.isNotBlank()) {
-                lastScreenText = text.take(MAX_TEXT_CHARS)
-            }
             return mapOf(
-                "text" to text.take(MAX_TEXT_CHARS),
+                "text" to service.collectText(root).take(MAX_TEXT_CHARS),
                 "nodes" to sink,
-                "package" to pkg
+                "package" to (root.packageName?.toString() ?: "")
             )
         }
 
@@ -197,7 +176,7 @@ class VigilAccessibilityService : AccessibilityService() {
         fun tapText(query: String): Boolean {
             val service = instance ?: return false
             if (!agentSessionActive) return false
-            val root = service.rootInActiveWindow ?: return false
+            val root = service.safeRoot() ?: return false
             val target = findMatching(root, query) ?: return false
             val clicked = target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
             target.recycle()
@@ -207,10 +186,10 @@ class VigilAccessibilityService : AccessibilityService() {
         fun typeText(text: String): Boolean {
             val service = instance ?: return false
             if (!agentSessionActive) return false
-            val root = service.rootInActiveWindow ?: return false
+            val root = service.safeRoot() ?: return false
             val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
             val target = focused ?: findEditable(root)
-            if (target == null) return false
+            if (target == null || target.isPassword) return false
             val args = Bundle().apply {
                 putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
             }
@@ -316,7 +295,7 @@ class VigilAccessibilityService : AccessibilityService() {
                 onDone?.invoke(false)
                 return false
             }
-            val root = service.rootInActiveWindow
+            val root = service.safeRoot()
             if (root == null) {
                 onDone?.invoke(false)
                 return false
@@ -344,7 +323,7 @@ class VigilAccessibilityService : AccessibilityService() {
         fun scroll(direction: String, slow: Boolean): Boolean {
             val service = instance ?: return false
             if (!agentSessionActive) return false
-            val root = service.rootInActiveWindow ?: return false
+            val root = service.safeRoot() ?: return false
             val scrollable = findScrollable(root) ?: return false
             val action = if (direction == "up") {
                 AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
@@ -371,17 +350,17 @@ class VigilAccessibilityService : AccessibilityService() {
         fun sendMessage(text: String): Boolean {
             val service = instance ?: return false
             if (!agentSessionActive) return false
-            val root = service.rootInActiveWindow ?: return false
+            val root = service.safeRoot() ?: return false
             val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
             val target = focused ?: findEditable(root)
-            if (target == null) return false
+            if (target == null || target.isPassword) return false
             val args = Bundle().apply {
                 putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
             }
             val typed = target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
             target.recycle()
             if (!typed) return false
-            val sendRoot = service.rootInActiveWindow ?: return false
+            val sendRoot = service.safeRoot() ?: return false
             val send = findMatching(sendRoot, "send") ?: findMatching(sendRoot, "Send message")
             if (send == null) return false
             val sent = send.performAction(AccessibilityNodeInfo.ACTION_CLICK)
@@ -390,6 +369,7 @@ class VigilAccessibilityService : AccessibilityService() {
         }
 
         private fun findMatching(root: AccessibilityNodeInfo, query: String): AccessibilityNodeInfo? {
+            if (query.isBlank()) return null
             val tokens = query.lowercase().split(Regex("[^a-z0-9]+")).filter { it.length > 2 }
             var best: AccessibilityNodeInfo? = null
             var bestScore = 0.0
