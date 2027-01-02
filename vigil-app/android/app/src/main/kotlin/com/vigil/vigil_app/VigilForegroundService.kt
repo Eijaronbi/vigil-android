@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -41,7 +42,23 @@ class VigilForegroundService : Service(), RecognitionListener {
     override fun onCreate() {
         super.onCreate()
         createChannel()
-        startForeground(NOTIFICATION_ID, buildNotification("Vigil is listening"))
+        val notification = buildNotification("Vigil is listening")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            startForeground(
+                NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+            )
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(
+                NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+            )
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -72,7 +89,10 @@ class VigilForegroundService : Service(), RecognitionListener {
     override fun onBind(intent: Intent?): IBinder? = null
 
     private fun beginListening() {
-        if (active) return
+        if (active) {
+            if (recognizer == null) startRecognizer()
+            return
+        }
         active = true
         acquireWakeLock()
         mainHandler.postDelayed(keepAwake, WAKE_LOCK_REFRESH_MS)
@@ -180,11 +200,6 @@ class VigilForegroundService : Service(), RecognitionListener {
     }
 
     override fun onPartialResults(partialResults: Bundle?) {
-        bestTranscript(partialResults)?.let { text ->
-            if (text.isNotEmpty()) {
-                listener?.invoke("wake_result", mapOf("text" to text, "partial" to true))
-            }
-        }
     }
 
     override fun onEvent(eventType: Int, params: Bundle?) {}
@@ -266,7 +281,6 @@ class VigilForegroundService : Service(), RecognitionListener {
         }
 
         fun startListening(context: Context) {
-            active = true
             start(context, "Vigil is listening", listen = true)
         }
 

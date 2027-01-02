@@ -11,20 +11,19 @@ class DeviceCapabilityService {
   Future<T?> _invoke<T>(String method, [Map<String, dynamic>? args]) async {
     if (_nativeGone) return null;
     final completer = Completer<T?>();
-    _watchdog?.cancel();
-    _watchdog = Timer(const Duration(seconds: 2), () {
-      _nativeGone = true;
+    final watchdog = Timer(const Duration(seconds: 4), () {
       if (!completer.isCompleted) completer.complete(null);
     });
+    _watchdog = watchdog;
     _channel.invokeMethod<T>(method, args).then(
       (value) {
-        _watchdog?.cancel();
-        _watchdog = null;
+        watchdog.cancel();
+        if (identical(_watchdog, watchdog)) _watchdog = null;
         if (!completer.isCompleted) completer.complete(value);
       },
       onError: (Object error) {
-        _watchdog?.cancel();
-        _watchdog = null;
+        watchdog.cancel();
+        if (identical(_watchdog, watchdog)) _watchdog = null;
         if (error is MissingPluginException) _nativeGone = true;
         if (!completer.isCompleted) completer.complete(null);
       },

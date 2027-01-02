@@ -36,6 +36,7 @@ class SpeechToTextRecognizer implements VoiceRecognizer {
   bool _autoRestart = false;
   bool _suppressRestart = false;
   bool _stopping = false;
+  bool _canRestart = true;
   Timer? _restartTimer;
 
   @override
@@ -64,9 +65,11 @@ class SpeechToTextRecognizer implements VoiceRecognizer {
   @override
   Future<bool> initialize() async {
     final ok = await _speech.initialize(
-      onError: (_) {
+      onError: (stt.SpeechRecognitionError error) {
         _listening = false;
         _statuses.add(false);
+        if (error.permanent) _canRestart = false;
+        _scheduleRestart();
       },
       onStatus: (status) {
         if (status == 'notListening' || status == 'done') {
@@ -84,6 +87,11 @@ class SpeechToTextRecognizer implements VoiceRecognizer {
 
   @override
   Future<void> startListening() async {
+    _canRestart = true;
+    await _listen();
+  }
+
+  Future<void> _listen() async {
     _stopping = false;
     _restartTimer?.cancel();
     _restartTimer = null;
@@ -106,11 +114,13 @@ class SpeechToTextRecognizer implements VoiceRecognizer {
   /// The recognizer stops itself after each final phrase. In hands-free mode
   /// it comes straight back, so the next command can be spoken at once.
   void _scheduleRestart() {
-    if (!_autoRestart || _stopping || _suppressRestart) return;
+    if (!_autoRestart || _stopping || _suppressRestart || !_canRestart) return;
     _restartTimer?.cancel();
-    _restartTimer = Timer(const Duration(milliseconds: 350), () {
-      if (!_autoRestart || _stopping || _suppressRestart) return;
-      startListening();
+    _restartTimer = Timer(const Duration(milliseconds: 600), () {
+      if (!_autoRestart || _stopping || _suppressRestart || !_canRestart) {
+        return;
+      }
+      _listen();
     });
   }
 

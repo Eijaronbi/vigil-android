@@ -86,8 +86,25 @@ class TTSService {
   final CloudTts? _cloud;
   bool _isSpeaking = false;
   bool _ready = false;
+  Completer<void>? _done;
+  Timer? _fallback;
 
-  void _onSpeakFinished() => _isSpeaking = false;
+  void _onSpeakFinished() => _finish();
+
+  void _finish() {
+    _fallback?.cancel();
+    _fallback = null;
+    _isSpeaking = false;
+    final done = _done;
+    _done = null;
+    if (done != null && !done.isCompleted) done.complete();
+  }
+
+  void _armFallback(String text) {
+    _fallback?.cancel();
+    final ms = (text.length * 75).clamp(1500, 30000).toInt() + 500;
+    _fallback = Timer(Duration(milliseconds: ms), _finish);
+  }
 
   Future<void> init() async {
     if (_ready) return;
@@ -96,23 +113,40 @@ class TTSService {
   }
 
   Future<void> speak(String text) async {
-    if (_isSpeaking) await _plugin.stop();
+    if (_isSpeaking) {
+      await _plugin.stop();
+      _finish();
+    }
     final cloud = _cloud;
     if (cloud != null && cloud.cloudEnabled) {
       final played = await cloud.speak(text);
       if (played) {
         _isSpeaking = true;
+        _armFallback(text);
         return;
       }
     }
     await _plugin.speak(text);
     _isSpeaking = true;
+    _armFallback(text);
+  }
+
+  /// Resolves once the current utterance has finished (native tts_done,
+  /// a cloud playback length estimate, or [timeout]).
+  Future<void> waitUntilDone({Duration timeout = const Duration(seconds: 30)}) async {
+    if (!_isSpeaking) return;
+    final done = _done ??= Completer<void>();
+    try {
+      await done.future.timeout(timeout);
+    } on TimeoutException {
+      _finish();
+    }
   }
 
   Future<void> stop() async {
     await _cloud?.stop();
     await _plugin.stop();
-    _isSpeaking = false;
+    _finish();
   }
 
   bool get isSpeaking => _isSpeaking;
