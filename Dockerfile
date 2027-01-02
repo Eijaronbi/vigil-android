@@ -8,6 +8,7 @@ COPY backend/requirements.* backend/
 RUN pip install --no-cache-dir -r backend/requirements.txt && pip check
 COPY backend/ backend/
 COPY alembic.ini ./
+COPY production/schema.sql production/
 USER vigil
 EXPOSE 8080
 HEALTHCHECK --interval=10s --timeout=5s --start-period=30s --retries=4 CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/readyz', timeout=4)"]

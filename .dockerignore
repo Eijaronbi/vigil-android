@@ -2,6 +2,7 @@
 !backend/
 !backend/**
 !alembic.ini
+!production/schema.sql
 **/__pycache__
 **/*.pyc
 **/.env*
