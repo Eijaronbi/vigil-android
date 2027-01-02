@@ -279,7 +279,10 @@ def test_clerk_login_requires_a_token(verifier, clerk_profile) -> None:
     assert response.status_code == 422
 
 
-def test_clerk_verifier_reads_the_instance_jwks() -> None:
+def test_clerk_verifier_reads_the_instance_jwks(monkeypatch) -> None:
+    monkeypatch.setattr(settings, 'clerk_publishable_key', '')
+    monkeypatch.setattr(settings, 'clerk_issuer', 'https://clerk.invalid')
+    monkeypatch.setattr(settings, 'clerk_jwks_url', '')
     issuer, jwks_url = clerk_auth.clerk_urls(settings)
-    assert issuer.startswith("https://")
-    assert jwks_url.endswith("/.well-known/jwks.json")
+    assert issuer == "https://clerk.invalid"
+    assert jwks_url == issuer + "/.well-known/jwks.json"

@@ -194,6 +194,14 @@ class TestBuildAgentPrompt:
 
 
 class TestAgentTurnEndpoint:
+    @pytest.fixture(autouse=True)
+    def provider(self, monkeypatch):
+        # Exercise HTTP success and failure even without a developer .env.
+        monkeypatch.setattr('backend.routers.voice._providers', lambda: [{
+            'name': 'fixture', 'model': 'fixture', 'api_key': '',
+            'base_url': 'https://voice.invalid',
+        }])
+
     def test_requires_auth(self):
         resp = client.post("/api/voice/turn", json={"transcript": "hello"})
         assert resp.status_code in (401, 403)
@@ -246,6 +254,7 @@ class TestAgentTurnEndpoint:
             )
         assert resp.status_code == 200
         data = resp.json()
+        post.assert_awaited_once()
         assert data["action"] == "clarify"
         assert data["source"] == "none"
         assert data["error"]
