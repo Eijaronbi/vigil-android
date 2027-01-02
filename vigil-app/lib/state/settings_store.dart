@@ -1,4 +1,5 @@
 // lib/state/settings_store.dart
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class SettingsStore {
@@ -7,7 +8,7 @@ class SettingsStore {
   static const _interactive = 'vigil.interactive';
   static const _defaultBase = String.fromEnvironment(
     'VIGIL_API_BASE_URL',
-    defaultValue: 'http://localhost:8002',
+    defaultValue: kReleaseMode ? 'https://localhost:8002' : 'http://localhost:8002',
   );
 
   late final SharedPreferences _prefs;
@@ -16,9 +17,22 @@ class SettingsStore {
     _prefs = await SharedPreferences.getInstance();
   }
 
-  String getBaseUrl() => _prefs.getString(_base) ?? _defaultBase;
+  static bool accepts(String value, {bool release = kReleaseMode}) {
+    final uri = Uri.tryParse(value);
+    return uri != null && uri.host.isNotEmpty && uri.userInfo.isEmpty &&
+        !uri.hasQuery && !uri.hasFragment &&
+        (uri.scheme == 'https' || (!release && uri.scheme == 'http'));
+  }
 
-  Future<void> setBaseUrl(String url) async => _prefs.setString(_base, url);
+  String getBaseUrl() {
+    final saved = _prefs.getString(_base);
+    if (saved != null && accepts(saved)) return saved;
+    return accepts(_defaultBase) ? _defaultBase : 'https://localhost:8002';
+  }
+
+  Future<void> setBaseUrl(String url) async {
+    if (accepts(url)) await _prefs.setString(_base, url.replaceFirst(RegExp(r'/+$'), ''));
+  }
 
   bool get isLivePreference => _prefs.getBool(_live) ?? true;
 

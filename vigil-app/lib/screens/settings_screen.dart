@@ -63,7 +63,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   void _saveUrl(String value) {
     final trimmed = value.trim();
-    if (trimmed.isNotEmpty) widget.store?.setBaseUrl(trimmed);
+    final valid = SettingsStore.accepts(trimmed);
+    if (valid) widget.store?.setBaseUrl(trimmed);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(valid
+        ? 'Restart Vigil to use this server.'
+        : 'Enter an HTTPS server URL without credentials, query or fragment.')));
   }
 
   void _onLiveChanged(bool value) {

@@ -79,6 +79,7 @@ jobs:
         id: release
         working-directory: vigil-app
         env:
+          VIGIL_API_BASE_URL: ${{ vars.VIGIL_API_BASE_URL }}
           KEYSTORE_BASE64: ${{ github.event_name != 'pull_request' && secrets.KEYSTORE_BASE64 || '' }}
           STORE_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.STORE_PASSWORD || '' }}
           KEY_ALIAS: ${{ github.event_name != 'pull_request' && secrets.KEY_ALIAS || '' }}
@@ -97,12 +98,16 @@ jobs:
             kind=unsigned
           else
             : "${KEYSTORE_BASE64:?missing keystore}" "${STORE_PASSWORD:?missing password}" "${KEY_ALIAS:?missing alias}" "${KEY_PASSWORD:?missing key password}"
+            if [[ ! "$VIGIL_API_BASE_URL" =~ ^https://[a-zA-Z0-9.-]+(:[0-9]+)?$ ]]; then
+              echo '::error::Configure VIGIL_API_BASE_URL as an HTTPS origin before signing.'
+              exit 1
+            fi
             umask 077
             trap 'rm -f android/app/upload.jks android/app/key.properties' EXIT
             printf '%s' "$KEYSTORE_BASE64" | base64 -d > android/app/upload.jks
             printf '%s\n' 'storeFile=upload.jks' "storePassword=$STORE_PASSWORD" "keyAlias=$KEY_ALIAS" "keyPassword=$KEY_PASSWORD" > android/app/key.properties
             unset KEYSTORE_BASE64 STORE_PASSWORD KEY_ALIAS KEY_PASSWORD
-            flutter build apk --release --no-pub
+            flutter build apk --release --no-pub --dart-define="VIGIL_API_BASE_URL=$VIGIL_API_BASE_URL"
             signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
             "$signer" verify --verbose --print-certs "$apk"
             kind=signed

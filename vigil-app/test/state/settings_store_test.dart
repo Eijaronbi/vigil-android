@@ -5,6 +5,12 @@ import 'package:vigil_app/state/settings_store.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('release accepts HTTPS endpoints without embedded credentials', () {
+    expect(SettingsStore.accepts('https://example.org', release: true), isTrue);
+    for (final url in ['http://example.org', 'https://user@example.org', 'https://', 'invalid']) {
+      expect(SettingsStore.accepts(url, release: true), isFalse);
+    }
+  });
   const key = 'vigil.base_url';
 
   test('defaults to localhost:8002', () async {
