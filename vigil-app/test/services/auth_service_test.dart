@@ -5,7 +5,29 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:vigil_app/services/auth_service.dart';
 
+import 'package:shared_preferences/shared_preferences.dart';
+
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  test('FR-AUTH: a server change never forwards a saved session', () async {
+    final client = MockClient((req) async => http.Response(
+        jsonEncode({'token': 'test-session', 'user': {'id': 1}}), 200));
+    final first = AuthService('https://first.invalid', client: client);
+    await first.loginFree();
+    var requests = 0;
+    final other = AuthService('https://other.invalid', client: MockClient((req) async {
+      requests++;
+      return http.Response('{}', 200);
+    }));
+    expect(await other.restoreSession(), isFalse);
+    expect(requests, 0);
+    expect(await first.restoreSession(), isTrue);
+    await first.logout();
+    expect(first.identity, isNull);
+    expect(await first.restoreSession(), isFalse);
+  });
   test('login stores a bearer token', () async {
     final client = MockClient((req) async {
       if (req.url.path == '/api/auth/login') {
