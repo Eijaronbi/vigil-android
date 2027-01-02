@@ -20,6 +20,7 @@ from typing import Any
 
 import asyncio
 import httpx
+from backend.assistant_policy import POLICY
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
@@ -201,7 +202,10 @@ def _providers() -> list[dict]:
     """
     providers: list[dict] = []
     fast_timeout = settings.nvidia_fast_timeout_ms / 1000
-    if settings.nvidia_api_key:
+    preferred = settings.preferred_llm()
+    if preferred:
+        providers.append({**preferred, "timeout": fast_timeout})
+    if settings.nvidia_api_key and (not preferred or preferred["model"] != settings.nvidia_fast_model):
         providers.append({
             "name": "nvidia-fast",
             "api_key": settings.nvidia_api_key,
@@ -294,7 +298,7 @@ async def _llm_interpret(
     body = {
         "model": providers[0]["model"],
         "messages": [
-            {"role": "system", "content": "You output strict JSON only."},
+            {"role": "system", "content": POLICY + "You output strict JSON only. For unsupported actions return an empty intent and explain in reply."},
             {"role": "user", "content": prompt},
         ],
         "temperature": 0.1,
@@ -317,8 +321,8 @@ async def _llm_interpret(
             if resp.status_code != 200:
                 last_error = f"{cfg['name']}:{resp.status_code}"
                 log.warning(
-                    "voice llm provider %s failed with HTTP %s: %s",
-                    cfg["name"], resp.status_code, resp.text[:200],
+                    "voice llm provider %s failed with HTTP %s",
+                    cfg["name"], resp.status_code,
                 )
                 continue
             try:
@@ -341,7 +345,7 @@ async def _llm_interpret(
             }
         except Exception as exc:  # noqa: BLE001
             last_error = f"{cfg['name']}:{type(exc).__name__}"
-            log.warning("voice llm provider %s failed: %s", cfg["name"], exc)
+            log.warning("voice llm provider %s failed: %s", cfg["name"], type(exc).__name__)
             continue
     await llm_pool.release(pool_key, role)
     log.warning("voice interpretation llm failed: %s", last_error)
@@ -556,7 +560,7 @@ async def _llm_match_song(
             }
         except Exception as exc:  # noqa: BLE001
             last_error = f"{cfg['name']}:{type(exc).__name__}"
-            log.warning("song match provider %s failed: %s", cfg["name"], exc)
+            log.warning("song match provider %s failed: %s", cfg["name"], type(exc).__name__)
             continue
     await llm_pool.release(pool_key, role)
     log.warning("song match llm failed: %s", last_error)
@@ -752,8 +756,8 @@ async def _llm_agent_turn(
             if resp.status_code != 200:
                 last_error = f"{cfg['name']}:{resp.status_code}"
                 log.warning(
-                    "voice agent provider %s failed with HTTP %s: %s",
-                    cfg["name"], resp.status_code, resp.text[:200],
+                    "voice agent provider %s failed with HTTP %s",
+                    cfg["name"], resp.status_code,
                 )
                 continue
             try:
@@ -777,7 +781,7 @@ async def _llm_agent_turn(
             return parsed
         except Exception as exc:  # noqa: BLE001
             last_error = f"{cfg['name']}:{type(exc).__name__}"
-            log.warning("voice agent provider %s failed: %s", cfg["name"], exc)
+            log.warning("voice agent provider %s failed: %s", cfg["name"], type(exc).__name__)
             continue
     await llm_pool.release(pool_key, role)
     log.warning("voice agent llm failed: %s", last_error)
@@ -953,17 +957,8 @@ async def voice_engines(_: int = Depends(get_current_user)) -> dict[str, Any]:
         "assemblyai_configured": bool(settings.assemblyai_api_key),
         # Provider order used for interpretation and planning.
         "llm_providers": [
-            {"id": "nvidia", "model": settings.nvidia_model, "role": "primary"},
-            {
-                "id": "nvidia-fast",
-                "model": settings.nvidia_fast_model,
-                "role": "router",
-            },
-            {
-                "id": "nvidia-assistant",
-                "model": settings.nvidia_assistant_model,
-                "role": "assistant",
-            },
+            {"id": item["name"], "model": item["model"], "role": "fallback" if i else "primary"}
+            for i, item in enumerate(_providers())
         ],
     }
 

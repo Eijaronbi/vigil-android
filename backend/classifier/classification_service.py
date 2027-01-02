@@ -31,35 +31,7 @@ async def classify_message(db: Session, msg: Message, message_in: MessageIn):
     # Rules give a fast floor score.
     msg.importance_score = rule_result["score"]
 
-    # Provider chain with real runtime failover: try each in order until one
-    # answers. Groq is first because it is the provider that is actually
-    # entitled today; GMI returns 402 (no balance) and OpenRouter 401, so
-    # putting them first only added dead round trips to every message.
-    providers = []
-    if settings.groq_api_key:
-        providers.append({
-            "key": settings.groq_api_key,
-            "model": settings.groq_model,
-            "url": "https://api.groq.com/openai/v1",
-        })
-    if settings.gmi_api_key:
-        providers.append({
-            "key": settings.gmi_api_key,
-            "model": settings.gmi_model,
-            "url": settings.gmi_base_url,
-        })
-    if settings.openrouter_api_key:
-        providers.append({
-            "key": settings.openrouter_api_key,
-            "model": settings.openrouter_model,
-            "url": settings.openrouter_base_url,
-        })
-    if settings.openai_api_key:
-        providers.append({
-            "key": settings.openai_api_key,
-            "model": settings.openai_model,
-            "url": settings.openai_base_url,
-        })
+    providers = settings.scoring_chain("groq", "gmi", "openrouter", "openai")
 
     # Always run the LLM so every message gets a real 0-10 importance score
     # (not just the ones the rules happen to flag). Rules act as a floor, the
